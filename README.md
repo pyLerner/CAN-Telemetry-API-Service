@@ -58,15 +58,16 @@ sudo ./install-docker-from-tar.sh --copy-to-opt
 
 При обновлении `install-docker-from-tar.sh --copy-to-opt` обновляет `etc/`, compose и `image.conf` в `/opt/can-telemetry`. Каталог `logs/` при этом не трогается, а в `data/` дописываются только новые файлы, существующие не перезаписываются.
 
-### Удалённая установка со сборкой на плате (SSH)
+### Удалённая установка готового bundle (SSH)
 
 ```bash
 ./docker/install-remote.sh teamhd <host> [port]
+./docker/install-remote.sh --build teamhd <host> [port]   # сначала cross-build
 ```
 
-Скрипт копирует проект на плату, ставит бандл в `/opt/can-telemetry` (без перезаписи `logs/` и `data/`), собирает образ `build-rk3568.sh` и поднимает compose. Пути на удалённом хосте — в начале [`docker/install-remote.sh`](docker/install-remote.sh).
+Скрипт копирует последний `docker/CanTelemetryDockerApp-*.tar.gz` на плату и запускает `install-docker-from-tar.sh --copy-to-opt` (образ не собирается на плате). Нативный `can-telemetry.service` отключается.
 
-### Первичный деплой из клона (на плате)
+### Запасной путь: сборка на плате из клона
 
 ```bash
 # 1. Установить etc, compose, image.conf в /opt/can-telemetry (logs/data сохраняются)

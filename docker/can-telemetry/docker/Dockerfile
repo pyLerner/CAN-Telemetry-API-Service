@@ -8,16 +8,10 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 WORKDIR /app
 
-COPY pyproject.toml /app/
+COPY pyproject.toml uv.lock /app/
 
-RUN python - <<'PY'
-import pathlib
-import tomllib
-
-data = tomllib.loads(pathlib.Path("/app/pyproject.toml").read_text(encoding="utf-8"))
-deps = data.get("project", {}).get("dependencies", [])
-pathlib.Path("/app/requirements.txt").write_text("\n".join(deps) + "\n", encoding="utf-8")
-PY
+RUN pip install uv \
+    && uv export --frozen --no-dev --no-emit-project --no-hashes -o /app/requirements.txt
 
 RUN python -m venv /opt/venv \
     && /opt/venv/bin/pip install --upgrade pip setuptools wheel \

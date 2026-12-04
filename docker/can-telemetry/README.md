@@ -9,7 +9,7 @@ docker/
   .env -> can-telemetry/docker/image.conf   # переменные для dev compose
   docker-compose.yml                         # dev: сборка из исходников, тома ./can-telemetry/*
   install-docker-from-tar.sh                 # установка из deploy bundle (docker load + compose)
-  install-remote.sh                          # установка по SSH со сборкой на плате
+  install-remote.sh                          # доставка bundle по SSH (без сборки на плате)
   can-telemetry/
     docker/
       image.conf                             # IMAGE_NAME, IMAGE_VERSION, PROJECT_NAME, CONTAINER_NAME
@@ -75,15 +75,18 @@ sudo ./install-docker-from-tar.sh --copy-to-opt
 
 Опции: `--no-up` (только загрузка образа), `--tar FILE` (явный архив образа), `-h` (справка).
 
-## Вариант 2: сборка на плате
-
-По SSH с рабочей станции (нужны `ssh`, `rsync`):
+## Удалённая установка bundle (SSH)
 
 ```bash
 ./docker/install-remote.sh teamhd <host> [port]
+./docker/install-remote.sh --build teamhd <host> [port]   # сначала cross-build
 ```
 
-Или вручную на плате из клона репозитория:
+Берётся самый новый `docker/CanTelemetryDockerApp-*.tar.gz` (или путь из `--bundle`), копируется на плату и устанавливается через `install-docker-from-tar.sh --copy-to-opt`. Доп. опции ssh/scp: `SSH_OPTS="-i ~/.ssh/key"`.
+
+## Вариант 2: сборка на плате (запасной путь)
+
+Вручную на плате из клона репозитория:
 
 ```bash
 sudo ./docker/can-telemetry/install-to-opt.sh     # etc, compose, image.conf; logs/data сохраняются

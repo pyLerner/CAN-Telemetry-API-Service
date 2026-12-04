@@ -9,20 +9,22 @@ services:
       network: host
     image: ${IMAGE_NAME}:${IMAGE_VERSION}
     container_name: ${CONTAINER_NAME}
-    restart: "unless-stopped"
+    restart: "no"
     network_mode: host
     cap_add:
       - NET_ADMIN
       - NET_RAW
+    env_file:
+      - ./can-telemetry/docker/.env
     environment:
       TZ: UTC
       CAN_TELEMETRY_HOME: /app
       CAN_IFACE: can0
       CAN_WAIT_SECONDS: "30"
     volumes:
-      - /opt/can-telemetry/etc:/app/etc:rw
-      - /opt/can-telemetry/logs:/app/logs:rw
-      - /opt/can-telemetry/data:/app/data:rw
+      - ./can-telemetry/etc:/app/etc:ro
+      - ./can-telemetry/logs:/app/logs:rw
+      - ./can-telemetry/data:/app/data:rw
     user: "1000:1000"
     command: ["python", "src/main.py", "--config", "/app/etc/telemetry-provider.toml"]
     logging:

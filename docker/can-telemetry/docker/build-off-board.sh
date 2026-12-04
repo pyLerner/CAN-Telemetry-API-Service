@@ -64,6 +64,17 @@ need_cmd() {
   command -v "$1" >/dev/null 2>&1 || die "команда не найдена: $1"
 }
 
+# Для arm64 на не-arm хосте нужна эмуляция qemu через binfmt_misc.
+ensure_binfmt() {
+  [[ "${PLATFORM}" == "linux/arm64" ]] || return 0
+  case "$(uname -m)" in
+    aarch64 | arm64) return 0 ;;
+  esac
+  if [[ ! -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ]]; then
+    die "эмуляция arm64 не зарегистрирована; выполните: docker run --privileged --rm tonistiigi/binfmt --install arm64"
+  fi
+}
+
 ensure_buildx() {
   need_cmd docker
   if ! docker buildx version >/dev/null 2>&1; then
@@ -78,6 +89,14 @@ ensure_buildx() {
   if ! docker buildx inspect --bootstrap >/dev/null 2>&1; then
     die "не удалось инициализировать buildx builder"
   fi
+}
+
+verify_image_arch() {
+  local expected="${PLATFORM#*/}"
+  local actual
+  actual="$(docker image inspect -f '{{.Architecture}}' "${IMAGE_TAG}")"
+  [[ "${actual}" == "${expected}" ]] || die "архитектура образа ${IMAGE_TAG}: ${actual}, ожидалась ${expected}"
+  log "Архитектура образа: ${actual}"
 }
 
 build_deploy_bundle() {
@@ -143,6 +162,7 @@ verify_bundle() {
 }
 
 cd "${PROJECT_ROOT}"
+ensure_binfmt
 ensure_buildx
 
 log "Сборка ${IMAGE_TAG} (${PLATFORM})…"
@@ -153,6 +173,8 @@ docker buildx build \
   -t "${IMAGE_TAG}" \
   --load \
   .
+
+verify_image_arch
 
 log "Экспорт образа в ${EXPORT_TAR_PATH}…"
 mkdir -p "${DOCKER_DIR}"

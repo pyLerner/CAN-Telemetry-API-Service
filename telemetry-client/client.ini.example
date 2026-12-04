@@ -1,15 +1,43 @@
 # Пример INI для telemetry-client (справочная копия).
 # Боевой файл в репозитории: client.ini
+# На плате: /opt/telemetry-client/etc/client.ini
+#
+# При каждом запуске door_logger.py / door_logger_py38.py файл по -c
+# пересоздаётся (дефолты → существующий INI → аргументы CLI).
 
 [client]
+# Хост CAN Telemetry API
 api-server-host = 192.168.9.220
+
+# Порт CAN Telemetry API
 api-server-port = 7080
+
+# Путь к файлу лога дверей (при каждом запуске пересоздаётся)
 log-path = /usr/local/Bus/Services/PasCounter/recv/recv.txt
+
+# Режим записи в файл:
+#   true  — одна строка на дверь (обновление на месте)
+#   false — каждое событие дописывается в конец файла
 last-state-only = true
+
+# Интервал опроса API, секунды
 poll-interval-sec = 0.3
+
+# Логировать переходы с/на unknown:
+#   false — только open ↔ close
+#   true  — также переходы с/на unknown
 write-unknown-state = false
+
+# Записать состояния всех дверей при первом успешном опросе:
+#   true  — снимок всех дверей в лог (таймеры open не стартуют)
+#   false — только запомнить снимок; в лог пишутся лишь изменения
 write-initial-state = true
-# last-state-only = true  — в файле по одной строке на дверь (обновление на месте)
-# last-state-only = false — каждое событие дописывается в конец файла
+
+# Авто-закрытие open, секунды (0 = выключено):
+# после close→open, если за N сек нет close от API — пишется синтетическое close
 timeout = 60
+
+# Часовой пояс меток времени: utc или local.
+# IANA (например Europe/Moscow) — только Python >= 3.9 и door_logger.py;
+# на Python 3.8 (door_logger_py38.py) IANA приведёт к ошибке при старте.
 timezone = local

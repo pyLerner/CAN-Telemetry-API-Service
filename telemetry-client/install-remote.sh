@@ -41,7 +41,8 @@ Staging: /home/<User>/telemetry-client (User из ssh -G).
   ./telemetry-client/install-remote.sh orangepi 192.168.1.50
   ./telemetry-client/install-remote.sh orangepi 192.168.1.50 2222
 
-Требования на плате: Python 3.10+, systemd, CAN Telemetry API (по умолчанию ${REMOTE_API_HOST}:${REMOTE_API_PORT}).
+Требования на плате: Python 3.8+, systemd, CAN Telemetry API (по умолчанию ${REMOTE_API_HOST}:${REMOTE_API_PORT}).
+install.sh выбирает door_logger_py38.py при Python < 3.9, иначе door_logger.py.
 EOF
 }
 

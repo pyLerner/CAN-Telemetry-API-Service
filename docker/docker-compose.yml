@@ -1,12 +1,15 @@
+# Dev compose (из каталога docker/): сборка образа из исходников и запуск
+# с конфигом/логами из docker/can-telemetry/. IMAGE_NAME / IMAGE_VERSION — из .env (= image.conf).
+#   cd docker && docker compose up -d --build
 services:
   can-telemetry-api:
     build:
       context: ..
-      dockerfile: docker/Dockerfile
+      dockerfile: docker/can-telemetry/docker/Dockerfile
       network: host
-    image: can-telemetry-api:0.1.0
-    container_name: can-telemetry-api
-    restart: unless-stopped
+    image: ${IMAGE_NAME}:${IMAGE_VERSION}
+    container_name: ${CONTAINER_NAME}
+    restart: "unless-stopped"
     network_mode: host
     cap_add:
       - NET_ADMIN
@@ -22,3 +25,20 @@ services:
       - /opt/can-telemetry/data:/app/data:rw
     user: "1000:1000"
     command: ["python", "src/main.py", "--config", "/app/etc/telemetry-provider.toml"]
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+        mode: "non-blocking"
+        max-buffer-size: "4m"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:7080/api/ping', timeout=2)\"",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s

@@ -32,7 +32,13 @@ async def main_async(args: argparse.Namespace) -> None:
         logger.setLevel("DEBUG")
 
     logger.info("=== CAN Telemetry API starting ===")
-    logger.info("Config: %s | decoder=%s | disable_can=%s", config_path, cfg.can.decoder, cfg.system.disable_can)
+    logger.info(
+        "Config: %s | decoder=%s | decoder_config=%s | disable_can=%s",
+        config_path,
+        cfg.can.decoder,
+        cfg.can.decoder_config or "-",
+        cfg.system.disable_can,
+    )
 
     cache = TelemetryCache(cfg.cache, cfg.telemetry, cfg.mapping)
     decoder = build_decoder(cfg)

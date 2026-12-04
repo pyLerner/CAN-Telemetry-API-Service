@@ -7,6 +7,7 @@ from models.data_models import AppConfig
 
 from vehicle_can.decoders.base import CanTelemetryDecoder
 from vehicle_can.decoders.bus_fms import BusFmsDecoder
+from vehicle_can.decoders.camozzi_tbcp import CamozziTbcpDecoder
 from vehicle_can.decoders.dbc_generic import DbcGenericDecoder
 from vehicle_can.decoders.noop import NoopDecoder
 from vehicle_can.decoders.t856 import T856Decoder
@@ -18,6 +19,8 @@ BUILTIN_DECODERS: dict[str, Type[CanTelemetryDecoder]] = {
     "dbc": DbcGenericDecoder,
     "dbc-generic": DbcGenericDecoder,
     "t856": T856Decoder,
+    "camozzi-tbcp": CamozziTbcpDecoder,
+    "camozzi_tbcp": CamozziTbcpDecoder,
 }
 
 

@@ -1,4 +1,5 @@
 docker-exampe/
+docker-example
 
 .venv/
 __pycache__/
@@ -9,3 +10,12 @@ __pycache__/
 logs/
 NMEA-API-Service/
 NMEA-API-Service
+
+# Docker build artifacts
+docker/*.tar.gz
+docker/CanTelemetryDockerApp/
+!docker/can-telemetry/logs/
+docker/can-telemetry/logs/*
+!docker/can-telemetry/logs/.gitkeep
+docker/can-telemetry/data/*
+!docker/can-telemetry/data/.gitkeep

@@ -49,7 +49,7 @@ RUN apt-get update \
 COPY --from=builder /opt/venv /opt/venv
 COPY --from=builder /app/requirements.txt /app/requirements.txt
 COPY --from=builder /app/src /app/src
-COPY docker/entrypoint.sh /app/entrypoint.sh
+COPY docker/can-telemetry/docker/entrypoint.sh /app/entrypoint.sh
 
 RUN chmod +x /app/entrypoint.sh \
     && useradd --uid 1000 --create-home --shell /usr/sbin/nologin cantelemetry \

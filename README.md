@@ -42,27 +42,41 @@ uv run python src/main.py --config etc/telemetry-provider.toml
 
 Сборка и запуск в контейнере на плате с **host network** и SocketCAN **`can0`** (интерфейс поднимает **`can0-setup.service`** на хосте; контейнер только ждёт `can0` и читает шину).
 
-Подробности бандла для `/opt`: [docker/can-telemetry/README.md](docker/can-telemetry/README.md).
+Имя и версия образа задаются в одном месте — [docker/can-telemetry/docker/image.conf](docker/can-telemetry/docker/image.conf) (`IMAGE_NAME=can-telemetry-api`, `IMAGE_VERSION=0.2.0-camozzi`). Подробности: [docker/can-telemetry/README.md](docker/can-telemetry/README.md).
 
-### Удалённая установка (SSH)
+### Сборка на рабочей станции и установка из архива (рекомендуется)
+
+```bash
+# 1. Cross-build arm64 + deploy bundle (docker/CanTelemetryDockerApp-v<версия>-<дата>.tar.gz)
+./docker/can-telemetry/docker/build-off-board.sh
+
+# 2. На плате: распаковать bundle и установить
+tar -xzf CanTelemetryDockerApp-v0.2.0-camozzi-*.tar.gz
+cd CanTelemetryDockerApp
+sudo ./install-docker-from-tar.sh --copy-to-opt
+```
+
+При обновлении `install-docker-from-tar.sh --copy-to-opt` обновляет `etc/`, compose и `image.conf` в `/opt/can-telemetry`. Каталог `logs/` при этом не трогается, а в `data/` дописываются только новые файлы, существующие не перезаписываются.
+
+### Удалённая установка со сборкой на плате (SSH)
 
 ```bash
 ./docker/install-remote.sh teamhd <host> [port]
 ```
 
-Скрипт копирует проект на плату, ставит бандл в `/opt/can-telemetry`, собирает образ и поднимает compose. Пути на удалённом хосте — в начале [`docker/install-remote.sh`](docker/install-remote.sh).
+Скрипт копирует проект на плату, ставит бандл в `/opt/can-telemetry` (без перезаписи `logs/` и `data/`), собирает образ `build-rk3568.sh` и поднимает compose. Пути на удалённом хосте — в начале [`docker/install-remote.sh`](docker/install-remote.sh).
 
-### Первичный деплой (на плате)
+### Первичный деплой из клона (на плате)
 
 ```bash
-# 1. Установить etc/logs/data на хост
+# 1. Установить etc, compose, image.conf в /opt/can-telemetry (logs/data сохраняются)
 sudo ./docker/can-telemetry/install-to-opt.sh
 
 # 2. Собрать образ на плате (BuildKit отключён для старого Docker)
-./docker/build-rk3568.sh
+./docker/can-telemetry/docker/build-rk3568.sh
 
 # 3. Запустить
-docker compose -f docker/docker-compose.yml up -d
+cd /opt/can-telemetry && docker compose up -d
 
 # 4. Отключить нативный systemd-сервис приложения (can0-setup оставить)
 sudo systemctl disable --now can-telemetry.service
@@ -70,11 +84,11 @@ sudo systemctl disable --now can-telemetry.service
 
 Проверка: `curl -s http://127.0.0.1:7080/api/ping`, логи: `/opt/can-telemetry/logs/can-telemetry.log`.
 
-Конфиг на плате: `/opt/can-telemetry/etc/telemetry-provider.toml` (шаблон в репозитории: [docker/can-telemetry/etc/telemetry-provider.toml](docker/can-telemetry/etc/telemetry-provider.toml)).
+Конфиг на плате: `/opt/can-telemetry/etc/telemetry-provider.toml` и `/opt/can-telemetry/etc/decoders/*.toml` (шаблоны в репозитории: [docker/can-telemetry/etc/](docker/can-telemetry/etc/)).
 
 ## Конфигурация
 
-Пример: [etc/telemetry-provider.toml](etc/telemetry-provider.toml).
+Пример: [etc/telemetry-provider.toml](etc/telemetry-provider.toml) — общие настройки; параметры драйверов — в [etc/decoders/](etc/decoders/) (`<Decoder>.toml`).
 
 **Полный справочник по каждому параметру, устареванию кэша, throttle и пошаговое подключение новой спецификации CAN / настройка `[Mapping]`:** [doc/CONFIGURATION.md](doc/CONFIGURATION.md).
 
@@ -84,17 +98,21 @@ sudo systemctl disable --now can-telemetry.service
 |--------|------------|
 | `[API]` | HTTP: `Host`, `HTTP_Port` (**7080**), `Workers` (для in-memory кэша эффективно **1**) |
 | `[System]` | `LogDir`, `ProgramDirectory`, **`DisableCan`** |
-| `[CAN]` | SocketCAN (`Interface`, `Channel`, `Bitrate`, `FD`), **`Profile`**, **`Decoder`**, `ReceiveTimeout` |
-| `[Cache]` | `StaleAfterSeconds`, двери, `CoalesceByFrame`, throttle (`MinIntervalPerPgnMs`, `ProcessEveryNFrames`) |
+| `[CAN]` | SocketCAN (`Interface`, `Channel`, `Bitrate`, `FD`), **`Profile`**, **`Decoder`**, `DecoderConfig`, `ReceiveTimeout` |
+| `[Cache]` | `StaleAfterSeconds`, двери (`DoorCount`), `CoalesceByFrame`, throttle (`MinIntervalPerPgnMs`, `ProcessEveryNFrames`) |
 | `[Telemetry]` | **`TemperatureMode`**: `can` / `simulated` и параметры симуляции |
-| `[Mapping]` | Данные для активного декодера (`dbc_path`, `signal_map`, …) |
+| `[Mapping]` | Необязательно: данные для `dbc` / `bus-fms` (`dbc_path`, `signal_map`, …); файл драйвера сливается поверх |
 
 ### Декодеры (`[CAN].Decoder`)
 
-Встроенные имена: `noop`, `bus-fms`, `dbc`, `t856` (см. `vehicle_can/decoders/registry.py`). Альтернатива — FQN класса: `my_pkg.decoders.foo:MyDecoder`. Подробности — в [doc/CONFIGURATION.md](doc/CONFIGURATION.md).
+Встроенные имена: `camozzi-tbcp`, `t856`, `bus-fms`, `dbc`, `noop` (см. `vehicle_can/decoders/registry.py`). Альтернатива — FQN класса: `my_pkg.decoders.foo:MyDecoder`. Подробности — в [doc/CONFIGURATION.md](doc/CONFIGURATION.md).
 
-Для Т856 используйте `Decoder = "t856"` и секции `[Mapping.temperature]`, `[Mapping.doors]`, `[Mapping.reverse]`, `[Mapping.ids]` в `kebab-case`.  
-Двери: CAN `0x18FF6527` по PDF §2.6; количество в API — `[Cache].DoorCount`.
+Драйвер переключается одной строкой `Decoder = "..."`; его настройки автоматически берутся из `etc/decoders/<Decoder>.toml` (или из пути в `[CAN].DecoderConfig`). В примерах конфигов по умолчанию `Decoder = "camozzi-tbcp"`.
+
+| Драйвер | Файл настроек | Что отдаёт |
+|---------|---------------|------------|
+| `camozzi-tbcp` | [etc/decoders/camozzi-tbcp.toml](etc/decoders/camozzi-tbcp.toml) | Двери Камоцци (ТВСР.00125-01 95 01): DOZC2 PGN `0xFD1E`, дверь по адресу ЭБУ `0xCC + N`; `DoorCount = 3` |
+| `t856` | [etc/decoders/t856.toml](etc/decoders/t856.toml) | Двери `0x18FF6527` (PDF §2.6), задний ход, температура; обычно `DoorCount = 6` |
 
 ## HTTP API
 

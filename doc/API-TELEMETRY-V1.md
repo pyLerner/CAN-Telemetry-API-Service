@@ -29,7 +29,10 @@ Returns service liveness status.
 
 Returns current state of all doors.  
 For T856 decoder: states are decoded per door from CAN frame `0x18FF6527` (PDF §2.6:
-opening / closed / closing bit fields). Number of doors in API response is `1..Cache.DoorCount`.
+opening / closed / closing bit fields).
+For camozzi-tbcp decoder: one DOZC2 frame (PGN `0xFD1E`) per door ECU; door number is taken from the
+J1939 source address (`0xCC` → door 1, `0xCD` → door 2, …). Field error / not-available → `unknown`.
+Number of doors in API response is `1..Cache.DoorCount`.
 
 **Response** `200 OK`
 
@@ -60,6 +63,7 @@ opening / closed / closing bit fields). Number of doors in API response is `1..C
 
 Returns current reverse gear state.  
 For T856 decoder: `reverse=true` only when ETC2 gear code equals `124` (Назад); otherwise `false`.
+For camozzi-tbcp decoder: not provided (always `false`).
 
 **Response** `200 OK`
 
@@ -84,7 +88,9 @@ Returns current temperature readings per zone.
 For T856 decoder:
 - `inside` is calculated from Temperatures1 cabin sensors using queue average.
 - `outside` is calculated from Temperatures1 external field (`factor 0.03125`, `offset -273`) and averaged by queue.
-- API applies configurable normalization thresholds/fallbacks from `Mapping.temperature`.
+- API applies configurable normalization thresholds/fallbacks from `[temperature]` in `etc/decoders/t856.toml` (same as `Mapping.temperature`).
+
+For camozzi-tbcp decoder: temperatures are not provided by the bus (with `TemperatureMode = "can"` the object is empty).
 - In `System.debug=true`, logs contain values after calculation/averaging and before normalization.
 
 **Response** `200 OK`

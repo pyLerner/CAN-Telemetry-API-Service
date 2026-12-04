@@ -1,5 +1,44 @@
 # Журнал изменений
 
+## 0.2.0-camozzi — 2026-12-04
+
+### Драйвер дверей Камоцци `camozzi-tbcp`
+
+- Добавлен встроенный декодер `camozzi-tbcp` (`src/vehicle_can/decoders/camozzi_tbcp.py`, алиас `camozzi_tbcp`) по документу ТВСР.00125-01 95 01 (`doc/МининТроллейбус/TBCP-00125-01-95-01_pdf_A_2.pdf`):
+  - читает пакет событий DOZC2 (PGN `0xFD1E`), сопоставляя кадры по PGN, так что приоритет не важен;
+  - номер двери определяется по адресу ЭБУ (`base-address = 0xCC` + N или явная таблица `addresses`);
+  - правило для API: поле `02` → `unknown-state`; «закрыты» без движения → `close`; «открыты», «открываются» или «закрываются» → `open`; иначе → `unknown-state`.
+- Драйвер заполняет только двери. Задний ход и температуру не отдаёт.
+- В примерах конфигов по умолчанию заданы `Decoder = "camozzi-tbcp"` и `DoorCount = 3`.
+
+### Отдельные конфиги драйверов
+
+- Настройки драйверов вынесены в `etc/decoders/<Decoder>.toml` (`t856.toml`, `camozzi-tbcp.toml`). Драйвер переключается одним значением `[CAN].Decoder`.
+- Новый параметр `[CAN].DecoderConfig`: явный путь к файлу драйвера относительно основного конфига. Если файл указан явно, но отсутствует, сервис не стартует.
+- Файл драйвера глубоко сливается поверх `[Mapping]` основного конфига. Старые конфиги с `[Mapping.*]` работают без изменений. Код `t856`, кэш и API не менялись.
+- Путь подключённого файла драйвера пишется в лог при старте.
+
+### Docker
+
+- Структура `docker/` приведена к образцу `docker-example/`:
+  - файлы образа перенесены в `docker/can-telemetry/docker/` (`Dockerfile`, `entrypoint.sh`, `build-rk3568.sh`, production `docker-compose.yml`);
+  - добавлен `build-off-board.sh` для cross-build arm64 и сборки deploy bundle `CanTelemetryDockerApp-v<версия>-<дата>.tar.gz`;
+  - добавлен `docker/install-docker-from-tar.sh` для установки из bundle.
+- Имя и версия образа задаются в одном месте, `docker/can-telemetry/docker/image.conf`: `can-telemetry-api:0.2.0-camozzi`. Compose-файлы читают его через ссылку `.env`.
+- `install-docker-from-tar.sh --copy-to-opt` и `install-to-opt.sh` больше не перезаписывают `logs/` и существующие файлы в `data/` целевого тома. Обновляются только `etc/`, compose и `image.conf`.
+- В compose добавлены healthcheck (`/api/ping`) и ротация логов. Каталог `etc` монтируется только на чтение.
+- `install-remote.sh`:
+  - берёт версию из `image.conf` и запускает compose из `/opt/can-telemetry`;
+  - исправлено исключение `docker-example/` при rsync;
+  - пустой `SSH_OPTS` больше не передаётся в ssh пустым аргументом.
+- Docker-конфиг дополнен `etc/decoders/`.
+
+### Тесты и документация
+
+- `tests/test_camozzi_tbcp.py`: правила для API, номер двери по адресу, независимость от приоритета, игнорирование чужих PGN и адресов, `addresses` и `base-address`.
+- `tests/test_config_load.py`: подключение файла драйвера и переключение `Decoder`; `t856.toml` даёт тот же `mapping`, что прежние inline `[Mapping.*]`; ошибка при отсутствующем `DecoderConfig`; Docker-конфиг совпадает с `etc/`.
+- Обновлены `doc/CONFIGURATION.md` (новые разделы «Файлы драйверов» и «Параметры camozzi-tbcp»), `doc/API-TELEMETRY-V1.md`, `README.md`, `docker/can-telemetry/README.md`.
+
 ## 2026-05-21
 
 - Декодирование дверей T856 переведено на сообщение `0x18FF6527` по PDF §2.6 (поля opening/closed/closing), сверено с логами `debug/20260521/`.

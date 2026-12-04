@@ -30,6 +30,8 @@ class CanConfig:
     profile: str
     decoder: str
     receive_timeout: float
+    # Resolved path of the per-decoder TOML merged into `mapping`; None if not used.
+    decoder_config: str | None = None
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,37 @@ def _pick(raw: dict[str, Any], *keys: str, default: Any = None) -> Any:
     return default
 
 
+def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    out = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = _deep_merge(out[key], value)
+        else:
+            out[key] = value
+    return out
+
+
+def _resolve_decoder_config(
+    config_path: Path, decoder: str, explicit: Any
+) -> Path | None:
+    """
+    Explicit `DecoderConfig` must exist; otherwise `decoders/<Decoder>.toml`
+    next to the main config is used if present.
+    """
+    base_dir = config_path.resolve().parent
+    if explicit is not None and str(explicit).strip():
+        p = Path(str(explicit).strip())
+        if not p.is_absolute():
+            p = base_dir / p
+        if not p.is_file():
+            raise FileNotFoundError(f"Decoder config not found: {p}")
+        return p
+    if ":" in decoder or "/" in decoder:
+        return None
+    candidate = base_dir / "decoders" / f"{decoder.strip()}.toml"
+    return candidate if candidate.is_file() else None
+
+
 def load_config(path: Path) -> AppConfig:
     if not path.exists():
         raise FileNotFoundError(f"Config not found: {path}")
@@ -90,6 +123,14 @@ def load_config(path: Path) -> AppConfig:
     cache = raw.get("Cache", {})
     telem = raw.get("Telemetry", {})
     mapping = dict(raw.get("Mapping", {}))
+
+    decoder = str(_pick(can, "Decoder", "decoder", default="noop"))
+    decoder_config_path = _resolve_decoder_config(
+        path, decoder, _pick(can, "DecoderConfig", "decoder-config")
+    )
+    if decoder_config_path is not None:
+        with open(decoder_config_path, "rb") as f:
+            mapping = _deep_merge(mapping, tomllib.load(f))
 
     profile = str(_pick(can, "Profile", "profile", default="bus-fms"))
     bitrate_raw = _pick(can, "Bitrate", "bitrate")
@@ -123,9 +164,12 @@ def load_config(path: Path) -> AppConfig:
             bitrate=bitrate,
             fd=bool(_pick(can, "FD", "fd", default=False)),
             profile=profile,
-            decoder=str(_pick(can, "Decoder", "decoder", default="noop")),
+            decoder=decoder,
             receive_timeout=float(
                 _pick(can, "ReceiveTimeout", "receive-timeout", default=0.5)
+            ),
+            decoder_config=(
+                str(decoder_config_path) if decoder_config_path is not None else None
             ),
         ),
         cache=CacheConfig(

@@ -6,6 +6,7 @@ __pycache__/
 .pytest_cache/
 *.log
 !debug/20260521/*.log
+!debug/camozzi/*.log
 logs/
 NMEA-API-Service/
 NMEA-API-Service

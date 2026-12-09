@@ -5,16 +5,20 @@ set -euo pipefail
 REMOTE_DEPLOY_DIR="/tmp/can-telemetry-deploy"
 REMOTE_SSH_PORT_DEFAULT=22
 BUNDLE_DIR_NAME="${BUNDLE_DIR_NAME:-CanTelemetryDockerApp}"
+SYSTEMD_UNIT="${SYSTEMD_UNIT:-can0-setup.service}"
+SYSTEMD_UNIT_DIR="${SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
+SYSTEMD_BUNDLE_DIR="${SYSTEMD_BUNDLE_DIR:-systemd}"
+NATIVE_APP_UNIT="${NATIVE_APP_UNIT:-can-telemetry.service}"
 
 usage() {
-  cat <<'EOF'
+  cat <<EOF
 Usage: install-remote.sh [--build] [--bundle FILE] <user> <host> [port]
 
 Install CAN Telemetry Docker stack on a remote RK3568 host via SSH:
-  - take the newest docker/CanTelemetryDockerApp-*.tar.gz (cross-built arm64 bundle)
-  - copy it to the board and run install-docker-from-tar.sh --copy-to-opt
-    (docker load, /opt/<PROJECT_NAME>, docker compose up)
-  - disable native can-telemetry.service (can0-setup.service is left enabled)
+  - take the newest docker/${BUNDLE_DIR_NAME}-*.tar.gz (cross-built arm64 bundle)
+  - copy it to the board and run install-docker-from-tar.sh --copy-to-opt --enable-service
+    (docker load, /opt/<PROJECT_NAME>, docker compose up, enable ${SYSTEMD_UNIT})
+  - disable native ${NATIVE_APP_UNIT}
 
 Options:
   --build          Run build-off-board.sh before deploy.
@@ -99,11 +103,11 @@ echo "==> Upload bundle"
 "${SSH_BASE[@]}" "rm -rf '${REMOTE_DEPLOY_DIR}' && mkdir -p '${REMOTE_DEPLOY_DIR}'"
 "${SCP_BASE[@]}" "${bundle}" "${REMOTE_USER}@${REMOTE_HOST}:${REMOTE_DEPLOY_DIR}/${bundle_name}"
 
-echo "==> Disable native can-telemetry.service (keep can0-setup.service)"
-"${SSH_BASE[@]}" "sudo systemctl disable --now can-telemetry.service 2>/dev/null || true"
+echo "==> Disable native ${NATIVE_APP_UNIT} (keep ${SYSTEMD_UNIT})"
+"${SSH_BASE[@]}" "sudo systemctl disable --now '${NATIVE_APP_UNIT}' 2>/dev/null || true"
 
 echo "==> Install image and start stack"
-"${SSH_BASE[@]}" "cd '${REMOTE_DEPLOY_DIR}' && tar -xzf '${bundle_name}' && cd '${BUNDLE_DIR_NAME}' && sudo ./install-docker-from-tar.sh --copy-to-opt"
+"${SSH_BASE[@]}" "cd '${REMOTE_DEPLOY_DIR}' && tar -xzf '${bundle_name}' && cd '${BUNDLE_DIR_NAME}' && sudo SYSTEMD_UNIT='${SYSTEMD_UNIT}' SYSTEMD_UNIT_DIR='${SYSTEMD_UNIT_DIR}' SYSTEMD_BUNDLE_DIR='${SYSTEMD_BUNDLE_DIR}' ./install-docker-from-tar.sh --copy-to-opt --enable-service"
 
 echo "==> Remote status"
 "${SSH_BASE[@]}" "docker ps --filter name=can-telemetry || true"

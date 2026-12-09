@@ -18,6 +18,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 DOCKER_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 IMAGE_CONF="${SCRIPT_DIR}/image.conf"
+SYSTEMD_UNIT="${SYSTEMD_UNIT:-can0-setup.service}"
+SYSTEMD_BUNDLE_DIR="${SYSTEMD_BUNDLE_DIR:-systemd}"
 
 [[ -f "${IMAGE_CONF}" ]] || { printf 'ERROR: нет %s\n' "${IMAGE_CONF}" >&2; exit 1; }
 # shellcheck source=image.conf
@@ -125,12 +127,19 @@ build_deploy_bundle() {
     "${src_project}/" "${bundle_project}/"
   mkdir -p "${bundle_project}/logs" "${bundle_project}/data"
   rsync -a --exclude '.gitkeep' "${src_project}/data/" "${bundle_project}/data/"
+  local unit_src="${PROJECT_ROOT}/${SYSTEMD_UNIT}"
+  [[ -f "${unit_src}" ]] || die "нет unit: ${unit_src}"
+  mkdir -p "${bundle_project}/${SYSTEMD_BUNDLE_DIR}"
+  cp "${unit_src}" "${bundle_project}/${SYSTEMD_BUNDLE_DIR}/${SYSTEMD_UNIT}"
   cp "${src_project}/docker/docker-compose.yml" "${bundle_project}/docker-compose.yml"
   cp "${IMAGE_CONF}" "${bundle_project}/image.conf"
   ln -sfn image.conf "${bundle_project}/.env"
   cp "${EXPORT_TAR_PATH}" "${bundle_root}/${image_basename}"
   cp "${DOCKER_DIR}/install-docker-from-tar.sh" "${bundle_root}/"
   chmod +x "${bundle_root}/install-docker-from-tar.sh"
+  [[ -f "${PROJECT_ROOT}/scripts/onewire-setup.sh" ]] || die "нет scripts/onewire-setup.sh"
+  cp "${PROJECT_ROOT}/scripts/onewire-setup.sh" "${bundle_root}/onewire-setup.sh"
+  chmod +x "${bundle_root}/onewire-setup.sh"
 
   tar -czf "${BUNDLE_TAR_PATH}" -C "${DOCKER_DIR}" "${BUNDLE_DIR_NAME}"
   rm -rf "${bundle_root}"
@@ -153,12 +162,14 @@ verify_bundle() {
   [[ -f "${root}/${PROJECT_NAME}/image.conf" ]] || die "bundle: нет image.conf"
   [[ -e "${root}/${PROJECT_NAME}/.env" ]] || die "bundle: нет .env"
   [[ -f "${root}/${PROJECT_NAME}/etc/telemetry-provider.toml" ]] || die "bundle: нет etc/telemetry-provider.toml"
+  [[ -f "${root}/${PROJECT_NAME}/${SYSTEMD_BUNDLE_DIR}/${SYSTEMD_UNIT}" ]] || die "bundle: нет ${SYSTEMD_BUNDLE_DIR}/${SYSTEMD_UNIT}"
   [[ -d "${root}/${PROJECT_NAME}/etc/decoders" ]] || die "bundle: нет etc/decoders/"
   [[ -f "${root}/install-docker-from-tar.sh" ]] || die "bundle: нет install-docker-from-tar.sh"
+  [[ -f "${root}/onewire-setup.sh" ]] || die "bundle: нет onewire-setup.sh"
   local image_count
   image_count=$(find "${root}" -maxdepth 1 -name "${PROJECT_NAME}*.tar.gz" | wc -l)
   (( image_count >= 1 )) || die "bundle: нет архива образа ${PROJECT_NAME}*.tar.gz"
-  log "Bundle OK (${BUNDLE_DIR_NAME}, образ, etc, image.conf, install script)"
+  log "Bundle OK (${BUNDLE_DIR_NAME}, образ, etc, image.conf, install script, onewire-setup.sh)"
 }
 
 cd "${PROJECT_ROOT}"

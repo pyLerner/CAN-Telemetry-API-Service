@@ -22,8 +22,13 @@ class DbcGenericDecoder:
     def __init__(self) -> None:
         self._db: cantools.database.Database | None = None
         self._signal_map: dict[str, str] = {}
+        self._write_can_temperature = True
 
     def configure(self, mapping: dict[str, Any]) -> None:
+        telem_cfg = mapping.get("_telemetry")
+        if isinstance(telem_cfg, dict):
+            mode = str(telem_cfg.get("temperature-mode", "can")).strip().lower()
+            self._write_can_temperature = mode == "can"
         path = mapping.get("dbc_path") or mapping.get("DbcPath")
         if not path:
             log.warning("DbcGenericDecoder: no dbc_path in Mapping; decoder is inactive")
@@ -79,17 +84,18 @@ class DbcGenericDecoder:
                     else str(v).lower() in ("1", "true", "on")
                 )
 
-        for zone, key in (("inside", "inside"), ("outside", "outside")):
-            sig = self._signal_map.get(key)
-            if not sig:
-                continue
-            v = sig_val(sig)
-            if v is None:
-                continue
-            try:
-                cache.set_temperature(zone, float(v))
-            except (TypeError, ValueError):
-                pass
+        if self._write_can_temperature:
+            for zone, key in (("inside", "inside"), ("outside", "outside")):
+                sig = self._signal_map.get(key)
+                if not sig:
+                    continue
+                v = sig_val(sig)
+                if v is None:
+                    continue
+                try:
+                    cache.set_temperature(zone, float(v))
+                except (TypeError, ValueError):
+                    pass
 
 
 def _door_from_value(v: float | int | str) -> str | None:

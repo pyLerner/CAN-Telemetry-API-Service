@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+from telemetry.onewire import normalize_rom
 
 
 @dataclass(frozen=True)
@@ -45,6 +47,18 @@ class CacheConfig:
 
 
 @dataclass(frozen=True)
+class OneWireConfig:
+    serial: str = "/dev/ttyS0"
+    command: str = "digitemp_DS9097"
+    config_file: str = "data/digitemprc"
+    delay_seconds: float = 3.0
+    restart_backoff_seconds: float = 5.0
+    zones_file: str = "data/onewire.toml"
+    zones: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    zones_error: str | None = None
+
+
+@dataclass(frozen=True)
 class TelemetryConfig:
     temperature_mode: str
     sim_target_inside: float
@@ -52,6 +66,8 @@ class TelemetryConfig:
     sim_tick_seconds: float
     sim_step_c: float
     sim_max_drift_c: float
+    decimal_places: int = 1
+    onewire: OneWireConfig = field(default_factory=OneWireConfig)
 
 
 @dataclass(frozen=True)
@@ -211,6 +227,95 @@ def load_config(path: Path) -> AppConfig:
             sim_max_drift_c=float(
                 _pick(telem, "SimMaxDriftC", "sim-max-drift-c", default=2.0)
             ),
+            decimal_places=_decimal_places(
+                _pick(telem, "DecimalPlaces", "decimal-places", default=1)
+            ),
+            onewire=_load_onewire(telem),
         ),
         mapping=mapping,
     )
+
+
+def _decimal_places(value: Any) -> int:
+    try:
+        places = int(value)
+    except (TypeError, ValueError):
+        return 1
+    return max(0, places)
+
+
+def _load_onewire(telem: dict[str, Any]) -> OneWireConfig:
+    section = _pick(telem, "OneWire", "onewire", default={})
+    if not isinstance(section, dict):
+        section = {}
+    zones_file = str(
+        _pick(telem, "OneWireConfig", "onewire-config", default="data/onewire.toml")
+    )
+    zones, zones_error = _load_onewire_zones(Path(zones_file))
+    return OneWireConfig(
+        serial=str(_pick(section, "Serial", "serial", default="/dev/ttyS0")),
+        command=str(
+            _pick(section, "Command", "command", default="digitemp_DS9097")
+        ),
+        config_file=str(
+            _pick(section, "ConfigFile", "config-file", default="data/digitemprc")
+        ),
+        delay_seconds=float(
+            _pick(section, "DelaySeconds", "delay-seconds", default=3.0)
+        ),
+        restart_backoff_seconds=float(
+            _pick(
+                section,
+                "RestartBackoffSeconds",
+                "restart-backoff-seconds",
+                default=5.0,
+            )
+        ),
+        zones_file=zones_file,
+        zones=zones,
+        zones_error=zones_error,
+    )
+
+
+def _load_onewire_zones(
+    path: Path,
+) -> tuple[dict[str, tuple[str, ...]], str | None]:
+    if not path.is_file():
+        return {}, f"OneWire zones file not found: {path}"
+    try:
+        with open(path, "rb") as f:
+            raw = tomllib.load(f)
+    except OSError as exc:
+        return {}, f"OneWire zones file unreadable: {path}: {exc}"
+    except tomllib.TOMLDecodeError as exc:
+        return {}, f"OneWire zones file invalid: {path}: {exc}"
+    onewire = raw.get("OneWire", raw.get("onewire", {}))
+    zones_raw = onewire.get("Zones", onewire.get("zones", {})) if isinstance(onewire, dict) else {}
+    if not isinstance(zones_raw, dict):
+        return {}, f"OneWire zones file has no [OneWire.Zones]: {path}"
+    zones: dict[str, tuple[str, ...]] = {}
+    for zone in ("inside", "outside"):
+        roms = _rom_list(zones_raw.get(zone))
+        if roms:
+            zones[zone] = roms
+    return zones, None
+
+
+def _rom_list(value: Any) -> tuple[str, ...]:
+    if value is None:
+        return ()
+    if isinstance(value, str):
+        items: list[Any] = [value]
+    elif isinstance(value, list):
+        items = list(value)
+    else:
+        return ()
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in items:
+        rom = normalize_rom(str(item))
+        if not rom or rom in seen:
+            continue
+        seen.add(rom)
+        out.append(rom)
+    return tuple(out)

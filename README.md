@@ -42,7 +42,7 @@ uv run python src/main.py --config etc/telemetry-provider.toml
 
 Сборка и запуск в контейнере на плате с **host network** и SocketCAN **`can0`** (интерфейс поднимает **`can0-setup.service`** на хосте; контейнер только ждёт `can0` и читает шину).
 
-Имя и версия образа задаются в одном месте — [docker/can-telemetry/docker/image.conf](docker/can-telemetry/docker/image.conf) (`IMAGE_NAME=can-telemetry-api`, `IMAGE_VERSION=0.2.0-camozzi`). Подробности: [docker/can-telemetry/README.md](docker/can-telemetry/README.md).
+Имя и версия образа задаются в одном месте — [docker/can-telemetry/docker/image.conf](docker/can-telemetry/docker/image.conf) (`IMAGE_NAME=can-telemetry-api`, `IMAGE_VERSION=0.3.0-camozzi-1w`). Подробности: [docker/can-telemetry/README.md](docker/can-telemetry/README.md).
 
 ### Сборка на рабочей станции и установка из архива (рекомендуется)
 
@@ -51,7 +51,7 @@ uv run python src/main.py --config etc/telemetry-provider.toml
 ./docker/can-telemetry/docker/build-off-board.sh
 
 # 2. На плате: распаковать bundle и установить
-tar -xzf CanTelemetryDockerApp-v0.2.0-camozzi-*.tar.gz
+tar -xzf CanTelemetryDockerApp-v0.3.0-camozzi-1w-*.tar.gz
 cd CanTelemetryDockerApp
 sudo ./install-docker-from-tar.sh --copy-to-opt
 ```
@@ -101,7 +101,7 @@ sudo systemctl disable --now can-telemetry.service
 | `[System]` | `LogDir`, `ProgramDirectory`, **`DisableCan`** |
 | `[CAN]` | SocketCAN (`Interface`, `Channel`, `Bitrate`, `FD`), **`Profile`**, **`Decoder`**, `DecoderConfig`, `ReceiveTimeout` |
 | `[Cache]` | `StaleAfterSeconds`, двери (`DoorCount`), `CoalesceByFrame`, throttle (`MinIntervalPerPgnMs`, `ProcessEveryNFrames`) |
-| `[Telemetry]` | **`TemperatureMode`**: `can` / `simulated` и параметры симуляции |
+| `[Telemetry]` | **`TemperatureMode`**: `can` / `simulated` / `onewire`; для `onewire` — `[Telemetry.OneWire]` (порт по умолчанию `/dev/ttyS0`) |
 | `[Mapping]` | Необязательно: данные для `dbc` / `bus-fms` (`dbc_path`, `signal_map`, …); файл драйвера сливается поверх |
 
 ### Декодеры (`[CAN].Decoder`)
@@ -112,7 +112,7 @@ sudo systemctl disable --now can-telemetry.service
 
 | Драйвер | Файл настроек | Что отдаёт |
 |---------|---------------|------------|
-| `camozzi-tbcp` | [etc/decoders/camozzi-tbcp.toml](etc/decoders/camozzi-tbcp.toml) | Двери Камоцци (ТВСР.00125-01 95 01): DOZC2 PGN `0xFD1E`, дверь по адресу ЭБУ `0xCC + N`; `DoorCount = 3` |
+| `camozzi-tbcp` | [etc/decoders/camozzi-tbcp.toml](etc/decoders/camozzi-tbcp.toml) | Двери Камоцци (ТВСР.00125-01 95 01): DOZC2 PGN `0xFD1E`, дверь по адресу ЭБУ `0xCC + N`; `DoorCount = 3`. Температура в этой поставке — 1-wire (`TemperatureMode = "onewire"`), не шина |
 | `t856` | [etc/decoders/t856.toml](etc/decoders/t856.toml) | Двери `0x18FF6527` (PDF §2.6), задний ход, температура; обычно `DoorCount = 6` |
 
 ## HTTP API

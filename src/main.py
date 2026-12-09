@@ -17,7 +17,7 @@ from vehicle_can.bus import open_bus, shutdown_bus
 from vehicle_can.decoders.registry import build_decoder
 from log_config.log_config import setup_logger
 from models.data_models import load_config
-from runner_task import can_reader_task, temperature_sim_task
+from runner_task import can_reader_task, onewire_reader_task, temperature_sim_task
 from telemetry.cache import TelemetryCache
 
 
@@ -70,6 +70,10 @@ async def main_async(args: argparse.Namespace) -> None:
         temperature_sim_task(cfg, cache, logger),
         name="temperature_sim",
     )
+    onewire_t = asyncio.create_task(
+        onewire_reader_task(cfg, cache, logger),
+        name="onewire_reader",
+    )
     asyncio.create_task(server.serve(), name="api_server")
 
     shutdown_event = asyncio.Event()
@@ -86,9 +90,9 @@ async def main_async(args: argparse.Namespace) -> None:
 
     await shutdown_event.wait()
 
-    for t in (reader_t, sim_t):
+    for t in (reader_t, sim_t, onewire_t):
         t.cancel()
-    await asyncio.gather(reader_t, sim_t, return_exceptions=True)
+    await asyncio.gather(reader_t, sim_t, onewire_t, return_exceptions=True)
 
     await server.shutdown()
 

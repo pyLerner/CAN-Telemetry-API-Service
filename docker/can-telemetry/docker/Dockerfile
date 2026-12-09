@@ -33,6 +33,7 @@ WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
+        digitemp \
         iproute2 \
         tzdata \
     && ln -sf /usr/share/zoneinfo/Etc/UTC /etc/localtime \

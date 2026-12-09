@@ -39,6 +39,7 @@ class T856Decoder:
         self._door_ids: set[int] = {self._ID_DOORS}
         self._door_count = 4
         self._door_unknown_state = "unknown"
+        self._write_can_temperature = True
 
     def configure(self, mapping: dict[str, Any]) -> None:
         temp_cfg = _as_dict(mapping.get("temperature"))
@@ -48,6 +49,9 @@ class T856Decoder:
         system_cfg = _as_dict(mapping.get("_system"))
 
         self._debug = bool(system_cfg.get("debug", False))
+        telem_cfg = _as_dict(mapping.get("_telemetry"))
+        mode = str(telem_cfg.get("temperature-mode", "can")).strip().lower()
+        self._write_can_temperature = mode == "can"
 
         self._queue_len = max(1, int(_to_number(temp_cfg.get("queue-len"), 5)))
         self._average_all_zone = bool(temp_cfg.get("average-all-zone", True))
@@ -115,6 +119,8 @@ class T856Decoder:
         return arbitration_id in allowed
 
     def _decode_temperatures1(self, data: bytes, cache: TelemetryCache) -> None:
+        if not self._write_can_temperature:
+            return
         if len(data) < 6:
             return
         sensor_raw = {

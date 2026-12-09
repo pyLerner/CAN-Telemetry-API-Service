@@ -90,7 +90,7 @@ For T856 decoder:
 - `outside` is calculated from Temperatures1 external field (`factor 0.03125`, `offset -273`) and averaged by queue.
 - API applies configurable normalization thresholds/fallbacks from `[temperature]` in `etc/decoders/t856.toml` (same as `Mapping.temperature`).
 
-For camozzi-tbcp decoder: temperatures are not provided by the bus (with `TemperatureMode = "can"` the object is empty).
+For camozzi-tbcp decoder the bus has no temperature. With `TemperatureMode = "can"` the object is empty. With `TemperatureMode = "onewire"` each zone is the average of the 1-wire ROMs listed for it in `OneWireConfig`; a zone with no sample newer than `StaleAfterSeconds` is omitted.
 - In `System.debug=true`, logs contain values after calculation/averaging and before normalization.
 
 **Response** `200 OK`

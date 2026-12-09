@@ -49,7 +49,13 @@ def test_load_example_config() -> None:
     assert cfg.can.decoder == "camozzi-tbcp"
     assert cfg.can.decoder_config == str((_ETC / "decoders" / "camozzi-tbcp.toml").resolve())
     assert cfg.cache.door_count == 3
-    assert cfg.telemetry.temperature_mode == "can"
+    assert cfg.telemetry.temperature_mode == "onewire"
+    assert cfg.telemetry.onewire.serial == "/dev/ttyS0"
+    assert cfg.telemetry.onewire.delay_seconds == 3.0
+    assert cfg.telemetry.onewire.command == "digitemp_DS9097"
+    assert cfg.telemetry.onewire.config_file == "data/digitemprc"
+    assert cfg.telemetry.onewire.zones_file == "data/onewire.toml"
+    assert cfg.telemetry.decimal_places == 1
     assert cfg.system.debug is False
     assert cfg.mapping["doors"]["pgn"] == "0xFD1E"
     assert isinstance(build_decoder(cfg), CamozziTbcpDecoder)
@@ -59,6 +65,11 @@ def test_docker_config_matches_decoder_files() -> None:
     cfg = load_config(_DOCKER_ETC / "telemetry-provider.toml")
     assert cfg.can.decoder == "camozzi-tbcp"
     assert cfg.cache.door_count == 3
+    assert cfg.telemetry.temperature_mode == "onewire"
+    assert cfg.telemetry.onewire.serial == "/dev/ttyS0"
+    assert cfg.telemetry.onewire.delay_seconds == 3.0
+    assert cfg.telemetry.onewire.config_file == "/app/data/digitemprc"
+    assert cfg.telemetry.onewire.zones_file == "/app/data/onewire.toml"
     assert cfg.mapping["doors"]["base-address"] == "0xCC"
     for name in ("t856.toml", "camozzi-tbcp.toml"):
         assert (_DOCKER_ETC / "decoders" / name).read_text(encoding="utf-8") == (
@@ -151,6 +162,74 @@ def test_missing_default_decoder_file_is_optional(tmp_path: Path) -> None:
     cfg = load_config(_write_main(tmp_path, "noop"))
     assert cfg.can.decoder_config is None
     assert cfg.mapping == {}
+
+
+def test_onewire_defaults_when_section_omitted(tmp_path: Path) -> None:
+    p = tmp_path / "telemetry-provider.toml"
+    p.write_text("[System]\nDisableCan = true\n", encoding="utf-8")
+    cfg = load_config(p)
+    assert cfg.telemetry.temperature_mode == "simulated"
+    assert cfg.telemetry.onewire.serial == "/dev/ttyS0"
+    assert cfg.telemetry.onewire.command == "digitemp_DS9097"
+    assert cfg.telemetry.onewire.delay_seconds == 3.0
+    assert cfg.telemetry.onewire.restart_backoff_seconds == 5.0
+
+
+def test_onewire_zones_loaded(tmp_path: Path) -> None:
+    zones = tmp_path / "onewire.toml"
+    zones.write_text(
+        "\n".join(
+            [
+                "[OneWire.Zones]",
+                'inside = ["28.a1b2c3d4e5f607", "28.8899AABBCCDDEE"]',
+                'outside = ["28.00112233445566"]',
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    main = tmp_path / "telemetry-provider.toml"
+    main.write_text(
+        "\n".join(
+            [
+                "[Telemetry]",
+                'TemperatureMode = "onewire"',
+                f'OneWireConfig = "{zones}"',
+                "",
+                "[Telemetry.OneWire]",
+                'Serial = "/dev/ttyS0"',
+                "DelaySeconds = 3",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    cfg = load_config(main)
+    assert cfg.telemetry.onewire.zones_error is None
+    assert cfg.telemetry.onewire.zones["inside"] == (
+        "28.A1B2C3D4E5F607",
+        "28.8899AABBCCDDEE",
+    )
+    assert cfg.telemetry.onewire.zones["outside"] == ("28.00112233445566",)
+
+
+def test_missing_zones_file_does_not_raise(tmp_path: Path) -> None:
+    missing = tmp_path / "nope.toml"
+    main = tmp_path / "telemetry-provider.toml"
+    main.write_text(
+        "\n".join(
+            [
+                "[Telemetry]",
+                'TemperatureMode = "onewire"',
+                f'OneWireConfig = "{missing}"',
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    cfg = load_config(main)
+    assert cfg.telemetry.onewire.zones == {}
+    assert cfg.telemetry.onewire.zones_error
 
 
 if __name__ == "__main__":

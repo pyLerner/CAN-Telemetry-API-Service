@@ -35,9 +35,19 @@ DoorCount = 3
 # ProcessEveryNFrames = 1
 
 [Telemetry]
-TemperatureMode = "can"
+TemperatureMode = "onewire"
+# ROM зон пишет scripts/onewire-setup.sh. Каталог data/ деплой не затирает.
+OneWireConfig = "data/onewire.toml"
 SimTargetInside = 22.0
 SimTargetOutside = 15.0
 SimTickSeconds = 5.0
 SimStepC = 0.1
 SimMaxDriftC = 2.0
+DecimalPlaces = 1
+
+[Telemetry.OneWire]
+Serial = "/dev/ttyS0"
+Command = "digitemp_DS9097"
+ConfigFile = "data/digitemprc"
+DelaySeconds = 3
+RestartBackoffSeconds = 5

@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from typing import Any
 
 from vehicle_can.decoders.base import CanTelemetryDecoder, j1939_pgn_from_id
 from models.data_models import AppConfig
 from telemetry.cache import TelemetryCache
+from telemetry.onewire import CycleAggregator, parse_digitemprc, parse_sample_line
 
 
 def _throttle_enabled(cache_cfg) -> bool:
@@ -82,3 +84,124 @@ async def temperature_sim_task(
             break
         except Exception as e:
             logger.exception("Temperature sim error: %s", e)
+
+
+def _digitemp_delay_arg(delay_seconds: float) -> str:
+    return str(max(1, int(round(delay_seconds))))
+
+
+async def _drain_stderr(stream: asyncio.StreamReader, logger: logging.Logger) -> None:
+    while True:
+        raw = await stream.readline()
+        if not raw:
+            return
+        text = raw.decode(errors="replace").rstrip()
+        if text:
+            logger.warning("digitemp: %s", text)
+
+
+async def _run_digitemp(
+    cfg: AppConfig,
+    cache: TelemetryCache,
+    logger: logging.Logger,
+) -> None:
+    ow = cfg.telemetry.onewire
+    try:
+        with open(ow.config_file, encoding="utf-8", errors="replace") as fh:
+            rc_text = fh.read()
+    except OSError as exc:
+        logger.error("1-wire config unreadable (%s): %s", ow.config_file, exc)
+        return
+    index_to_rom = parse_digitemprc(rc_text)
+    if not index_to_rom:
+        logger.error("1-wire config %s has no ROM lines", ow.config_file)
+        return
+    aggregator = CycleAggregator(index_to_rom, ow.zones)
+    proc = await asyncio.create_subprocess_exec(
+        ow.command,
+        "-c",
+        ow.config_file,
+        "-s",
+        ow.serial,
+        "-d",
+        _digitemp_delay_arg(ow.delay_seconds),
+        "-n",
+        "0",
+        "-q",
+        "-a",
+        "-o",
+        "%s %.1C",
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    if proc.stdout is None or proc.stderr is None:
+        logger.error("digitemp pipes were not created")
+        proc.kill()
+        await proc.wait()
+        return
+    stderr_task = asyncio.create_task(_drain_stderr(proc.stderr, logger), name="digitemp_stderr")
+    try:
+        while True:
+            raw = await proc.stdout.readline()
+            if not raw:
+                break
+            sample = parse_sample_line(raw.decode(errors="replace"))
+            if sample is None:
+                continue
+            index, value = sample
+            published = aggregator.push(index, value)
+            if not published:
+                continue
+            async with cache.lock:
+                for zone, temp in published.items():
+                    cache.set_temperature(zone, temp)
+            if cfg.system.debug:
+                logger.debug("1-wire cycle: %s", published)
+        code = await proc.wait()
+        logger.error("digitemp exited with code %s", code)
+    finally:
+        if proc.returncode is None:
+            proc.kill()
+        with contextlib.suppress(asyncio.CancelledError, ProcessLookupError):
+            if proc.returncode is None:
+                await proc.wait()
+        stderr_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await stderr_task
+
+
+async def onewire_reader_task(
+    cfg: AppConfig,
+    cache: TelemetryCache,
+    logger: logging.Logger,
+) -> None:
+    if cfg.telemetry.temperature_mode != "onewire":
+        return
+    ow = cfg.telemetry.onewire
+    if ow.zones_error:
+        logger.error("%s", ow.zones_error)
+    if not ow.zones:
+        logger.error(
+            "1-wire zones are empty; temperatures stay empty until %s is written",
+            ow.zones_file,
+        )
+        return
+    backoff = max(ow.restart_backoff_seconds, 0.5)
+    logger.info(
+        "1-wire reader started (serial=%s delay=%ss config=%s zones=%s)",
+        ow.serial,
+        _digitemp_delay_arg(ow.delay_seconds),
+        ow.config_file,
+        ow.zones_file,
+    )
+    while True:
+        try:
+            await _run_digitemp(cfg, cache, logger)
+        except asyncio.CancelledError:
+            logger.info("1-wire reader task cancelled")
+            break
+        except FileNotFoundError:
+            logger.error("1-wire command not found: %s", ow.command)
+        except Exception as exc:
+            logger.exception("1-wire reader error: %s", exc)
+        await asyncio.sleep(backoff)

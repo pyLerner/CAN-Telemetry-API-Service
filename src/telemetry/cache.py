@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import random
 import time
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Any, Literal
 
 from models.data_models import CacheConfig, TelemetryConfig
@@ -148,18 +149,18 @@ class TelemetryCache:
 
     def _temperatures_api(self) -> dict[str, float]:
         if self._telem_cfg.temperature_mode == "simulated":
-            return dict(self._temperatures)
+            return {z: self._round_temperature(v) for z, v in self._temperatures.items()}
         now = time.monotonic()
         out: dict[str, float] = {}
         for z in ("inside", "outside"):
             ts = self._temp_ts.get(z, 0.0)
             is_fresh = ts > 0.0 and (now - ts) <= self._cache_cfg.stale_after_seconds
             if is_fresh:
-                out[z] = self._normalize_temperature(z, self._temperatures[z])
+                out[z] = self._round_temperature(self._normalize_temperature(z, self._temperatures[z]))
                 continue
             default_v = self._temp_defaults.get(z)
             if default_v is not None:
-                out[z] = self._normalize_temperature(z, default_v)
+                out[z] = self._round_temperature(self._normalize_temperature(z, default_v))
         return out
 
     async def snapshot_doors(self) -> dict[str, str]:
@@ -173,11 +174,16 @@ class TelemetryCache:
     async def snapshot_temperatures(self) -> dict[str, float]:
         async with self.lock:
             temps = self._temperatures_api()
-            if self._telem_cfg.temperature_mode == "can" and not temps:
+            mode = self._telem_cfg.temperature_mode
+            if mode in ("can", "onewire") and not temps:
                 return {}
-            if self._telem_cfg.temperature_mode == "simulated":
-                return dict(self._temperatures)
             return temps
+
+    def _round_temperature(self, value: float) -> float:
+        places = self._telem_cfg.decimal_places
+        quantum = Decimal("1").scaleb(-places)
+        rounded = Decimal(str(value)).quantize(quantum, rounding=ROUND_HALF_UP)
+        return float(rounded)
 
     def _normalize_temperature(self, zone: str, value: float) -> float:
         min_v, max_v, fallback_min, fallback_max = self._temp_norm.get(

@@ -8,6 +8,9 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COMPOSE_REL_PATH="${COMPOSE_REL_PATH:-}"
+SYSTEMD_UNIT="${SYSTEMD_UNIT:-can0-setup.service}"
+SYSTEMD_UNIT_DIR="${SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
+SYSTEMD_BUNDLE_DIR="${SYSTEMD_BUNDLE_DIR:-systemd}"
 
 log() { printf '%s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
@@ -79,6 +82,7 @@ Options:
                       logs/ в целевом каталоге не трогается; в data/ добавляются
                       только отсутствующие файлы, существующие не перезаписываются.
   --no-up             Только docker load (и опционально --copy-to-opt), без запуска.
+  --enable-service    После --copy-to-opt: установить ${SYSTEMD_UNIT} и включить на хосте.
   --tar FILE          Явный путь к .tar.gz; иначе ищется <PROJECT_NAME>*.tar.gz в DEPLOY_DIR.
   -h, --help          Справка.
 
@@ -178,6 +182,17 @@ resolve_compose_rel_path() {
   fi
 }
 
+enable_service_on_host() {
+  local unit_src="${OPT_TARGET}/${SYSTEMD_BUNDLE_DIR}/${SYSTEMD_UNIT}"
+  [[ -f "$unit_src" ]] || die "не найден unit: ${unit_src}"
+  need_cmd systemctl
+  log "Установка ${SYSTEMD_UNIT}…"
+  cp "$unit_src" "${SYSTEMD_UNIT_DIR}/${SYSTEMD_UNIT}"
+  systemctl daemon-reload
+  systemctl enable "${SYSTEMD_UNIT}"
+  systemctl start "${SYSTEMD_UNIT}" 2>/dev/null || true
+}
+
 start_stack() {
   local project_root="$1"
   log "Запуск stack в ${project_root} …"
@@ -188,6 +203,7 @@ main() {
   local deploy_dir=""
   local copy_to_opt=0
   local no_up=0
+  local enable_service=0
   local tar_explicit=""
 
   while [[ $# -gt 0 ]]; do
@@ -202,6 +218,10 @@ main() {
         ;;
       --no-up)
         no_up=1
+        shift
+        ;;
+      --enable-service)
+        enable_service=1
         shift
         ;;
       --tar)
@@ -251,6 +271,16 @@ main() {
     fi
     copy_project_to_opt "$src_project"
     project_root="${OPT_TARGET}"
+    if (( enable_service )); then
+      enable_service_on_host
+    else
+      log "Подсказка: can0 на хосте поднимает ${SYSTEMD_UNIT}:"
+      log "  sudo cp ${OPT_TARGET}/${SYSTEMD_BUNDLE_DIR}/${SYSTEMD_UNIT} ${SYSTEMD_UNIT_DIR}/"
+      log "  sudo systemctl daemon-reload && sudo systemctl enable --now ${SYSTEMD_UNIT}"
+      log "или повторите установку с --enable-service"
+    fi
+  elif (( enable_service )); then
+    die "--enable-service требует --copy-to-opt"
   elif [[ ! -d "${OPT_TARGET}/etc" ]]; then
     log "WARN: ${OPT_TARGET}/etc не найден — compose монтирует тома из ${OPT_TARGET}; используйте --copy-to-opt."
   fi

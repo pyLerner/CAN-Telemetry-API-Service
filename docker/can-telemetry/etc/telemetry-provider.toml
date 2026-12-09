@@ -33,12 +33,22 @@ CoalesceByFrame = true
 DoorCount = 3
 
 [Telemetry]
-TemperatureMode = "can"
+TemperatureMode = "onewire"
+# ROM зон пишет scripts/onewire-setup.sh в /opt/<проект>/data (том /app/data).
+OneWireConfig = "/app/data/onewire.toml"
 SimTargetInside = 22.0
 SimTargetOutside = 15.0
 SimTickSeconds = 5.0
 SimStepC = 0.1
 SimMaxDriftC = 2.0
+DecimalPlaces = 1
+
+[Telemetry.OneWire]
+Serial = "/dev/ttyS0"
+Command = "digitemp_DS9097"
+ConfigFile = "/app/data/digitemprc"
+DelaySeconds = 3
+RestartBackoffSeconds = 5
 
 # При Decoder = "dbc" / "bus-fms" укажите, например:
 # [Mapping]

@@ -24,7 +24,7 @@ docker/
       decoders/camozzi-tbcp.toml             # настройки драйверов
       decoders/t856.toml
     logs/                                    # → /app/logs
-    data/                                    # → /app/data (DBC при Decoder = "dbc")
+    data/                                    # → /app/data (DBC, digitemprc, onewire.toml)
     install-to-opt.sh                        # установка из клона репозитория в /opt
 ```
 
@@ -34,7 +34,7 @@ docker/
 
 ```bash
 IMAGE_NAME=can-telemetry-api
-IMAGE_VERSION=0.2.0-camozzi
+IMAGE_VERSION=0.3.0-camozzi-1w
 PROJECT_NAME=can-telemetry      # каталог проекта и /opt/<PROJECT_NAME>
 CONTAINER_NAME=can-telemetry-api
 ```
@@ -52,13 +52,13 @@ CONTAINER_NAME=can-telemetry-api
 
 Результат в `docker/`:
 
-- `can-telemetry-0.2.0-camozzi-<дата>.tar.gz` — образ;
-- `CanTelemetryDockerApp-v0.2.0-camozzi-<дата>.tar.gz` — deploy bundle: каталог `can-telemetry/` (etc, compose, image.conf, `.env`, пустые logs/data), архив образа и `install-docker-from-tar.sh`.
+- `can-telemetry-0.3.0-camozzi-1w-<дата>.tar.gz` — образ;
+- `CanTelemetryDockerApp-v0.3.0-camozzi-1w-<дата>.tar.gz` — deploy bundle: каталог `can-telemetry/` (etc, compose, image.conf, `.env`, пустые logs/data), архив образа, `install-docker-from-tar.sh` и `onewire-setup.sh`.
 
 На плате:
 
 ```bash
-tar -xzf CanTelemetryDockerApp-v0.2.0-camozzi-<дата>.tar.gz
+tar -xzf CanTelemetryDockerApp-v0.3.0-camozzi-1w-<дата>.tar.gz
 cd CanTelemetryDockerApp
 sudo ./install-docker-from-tar.sh --copy-to-opt
 ```

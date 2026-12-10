@@ -1,3 +1,6 @@
+# coding: utf-8
+"""Точка входа сервиса: конфиг, кэш, чтение CAN, температура и HTTP API."""
+
 from __future__ import annotations
 
 import argparse
@@ -22,6 +25,13 @@ from telemetry.cache import TelemetryCache
 
 
 async def main_async(args: argparse.Namespace) -> None:
+    """Поднимает кэш, декодер, шину CAN, три фоновые задачи и uvicorn.
+
+    Задачи температуры сами завершаются, если их режим не выбран:
+    симуляция работает только при ``simulated``, 1-wire — только при ``onewire``.
+    ``Workers`` больше 1 несовместим с общим in-memory кэшем, поэтому всегда 1.
+    Остановка по SIGINT/SIGTERM отменяет задачи чтения и закрывает шину.
+    """
     config_path = Path(args.config)
     cfg = load_config(config_path)
 
@@ -79,6 +89,7 @@ async def main_async(args: argparse.Namespace) -> None:
     shutdown_event = asyncio.Event()
 
     def _handle_signal(sig: int, frame: Any | None) -> None:
+        """Переводит событие остановки из обработчика сигнала в цикл asyncio."""
         logger.info("Received signal %s, shutting down...", sig)
         shutdown_event.set()
 
@@ -101,6 +112,7 @@ async def main_async(args: argparse.Namespace) -> None:
 
 
 def parse_args() -> argparse.Namespace:
+    """Разбирает аргументы командной строки. Единственный параметр — путь к TOML."""
     ap = argparse.ArgumentParser(description="CAN telemetry REST API service")
     ap.add_argument(
         "--config",
@@ -112,6 +124,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    """Синхронная обёртка: разбирает аргументы и запускает цикл asyncio."""
     args = parse_args()
     asyncio.run(main_async(args))
 

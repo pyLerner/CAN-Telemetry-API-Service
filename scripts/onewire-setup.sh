@@ -50,11 +50,11 @@ load_image_conf() {
     set -a
     source "${IMAGE_CONF}"
     set +a
-    IMAGE_TAG="${IMAGE_TAG:-${IMAGE_NAME:-can-telemetry-api}:${IMAGE_VERSION:-0.3.0-camozzi-1w}}"
+    IMAGE_TAG="${IMAGE_TAG:-${IMAGE_NAME:-can-telemetry-api}:${IMAGE_VERSION:-0.4.0-camozzi-1w}}"
     CONTAINER_NAME="${CONTAINER_NAME:-can-telemetry-api}"
     PROJECT_NAME="${PROJECT_NAME:-can-telemetry}"
   fi
-  IMAGE_TAG="${IMAGE_TAG:-can-telemetry-api:0.3.0-camozzi-1w}"
+  IMAGE_TAG="${IMAGE_TAG:-can-telemetry-api:0.4.0-camozzi-1w}"
   if [[ -z "${DATA_DIR}" ]]; then
     DATA_DIR="/opt/${PROJECT_NAME}/data"
   fi

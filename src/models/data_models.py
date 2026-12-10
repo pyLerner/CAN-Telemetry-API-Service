@@ -1,3 +1,6 @@
+# coding: utf-8
+"""Загрузка TOML-конфига сервиса в неизменяемые структуры."""
+
 from __future__ import annotations
 
 import tomllib
@@ -10,6 +13,7 @@ from telemetry.onewire import normalize_rom
 
 @dataclass(frozen=True)
 class ApiConfig:
+    """Адрес HTTP API. ``workers`` больше 1 процесс всё равно снижает до одного."""
     host: str
     port: int
     workers: int
@@ -17,6 +21,7 @@ class ApiConfig:
 
 @dataclass(frozen=True)
 class SystemConfig:
+    """Каталоги, флаг отключения CAN и подробный лог декодеров."""
     program_directory: str
     log_dir: str
     disable_can: bool
@@ -25,6 +30,7 @@ class SystemConfig:
 
 @dataclass(frozen=True)
 class CanConfig:
+    """Транспорт SocketCAN и имя декодера кадров."""
     interface: str
     channel: str
     bitrate: int
@@ -32,12 +38,13 @@ class CanConfig:
     profile: str
     decoder: str
     receive_timeout: float
-    # Resolved path of the per-decoder TOML merged into `mapping`; None if not used.
+    # Абсолютный путь к TOML декодера, уже слитому в mapping. None, если файла нет.
     decoder_config: str | None = None
 
 
 @dataclass(frozen=True)
 class CacheConfig:
+    """Устаревание снимка, число дверей и прореживание кадров CAN."""
     stale_after_seconds: float
     default_door_state: str
     coalesce_by_frame: bool
@@ -48,6 +55,11 @@ class CacheConfig:
 
 @dataclass(frozen=True)
 class OneWireConfig:
+    """Источник 1-wire: порт DS9097, файл шины digitemp и ROM зон.
+
+    ``zones_error`` заполнен, если файл зон отсутствует или не читается.
+    Сервис при этом стартует, а температура в API остаётся пустой.
+    """
     serial: str = "/dev/ttyS0"
     command: str = "digitemp_DS9097"
     config_file: str = "data/digitemprc"
@@ -60,6 +72,10 @@ class OneWireConfig:
 
 @dataclass(frozen=True)
 class TelemetryConfig:
+    """Режим температуры (``can``, ``onewire``, ``simulated``) и параметры источников.
+
+    ``decimal_places`` применяется только при отдаче в API.
+    """
     temperature_mode: str
     sim_target_inside: float
     sim_target_outside: float
@@ -72,6 +88,7 @@ class TelemetryConfig:
 
 @dataclass(frozen=True)
 class AppConfig:
+    """Полный конфиг процесса: API, система, CAN, кэш, телеметрия и маппинг декодера."""
     api: ApiConfig
     system: SystemConfig
     can: CanConfig
@@ -81,6 +98,7 @@ class AppConfig:
 
 
 def _profile_bitrate(profile: str, explicit_bitrate: int | None) -> int:
+    """Битрейт шины: явный из конфига, иначе 250 кбит/с для bus-fms и 500 для остальных."""
     if explicit_bitrate is not None and explicit_bitrate > 0:
         return int(explicit_bitrate)
     if profile.lower() in ("bus-fms", "bus_fms"):
@@ -89,6 +107,7 @@ def _profile_bitrate(profile: str, explicit_bitrate: int | None) -> int:
 
 
 def _pick(raw: dict[str, Any], *keys: str, default: Any = None) -> Any:
+    """Первое найденное имя ключа. Поддерживает и PascalCase, и kebab-case."""
     for k in keys:
         if k in raw:
             return raw[k]
@@ -96,6 +115,7 @@ def _pick(raw: dict[str, Any], *keys: str, default: Any = None) -> Any:
 
 
 def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    """Сливает вложенные словари. Значения из ``override`` перекрывают ``base``."""
     out = dict(base)
     for key, value in override.items():
         if isinstance(value, dict) and isinstance(out.get(key), dict):
@@ -108,9 +128,11 @@ def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any
 def _resolve_decoder_config(
     config_path: Path, decoder: str, explicit: Any
 ) -> Path | None:
-    """
-    Explicit `DecoderConfig` must exist; otherwise `decoders/<Decoder>.toml`
-    next to the main config is used if present.
+    """Путь к TOML декодера.
+
+    Явный ``DecoderConfig`` обязан существовать, иначе старт падает.
+    Без него ищется ``decoders/<Decoder>.toml`` рядом с основным конфигом;
+    нет файла — декодер работает без дополнительного маппинга.
     """
     base_dir = config_path.resolve().parent
     if explicit is not None and str(explicit).strip():
@@ -127,6 +149,10 @@ def _resolve_decoder_config(
 
 
 def load_config(path: Path) -> AppConfig:
+    """Читает основной TOML и подмешивает файл декодера и зоны 1-wire.
+
+    Отсутствие файла зон не ошибка старта: в конфиг пишется ``zones_error``.
+    """
     if not path.exists():
         raise FileNotFoundError(f"Config not found: {path}")
 
@@ -237,6 +263,7 @@ def load_config(path: Path) -> AppConfig:
 
 
 def _decimal_places(value: Any) -> int:
+    """Число знаков после запятой. Нечисло заменяется на 1, отрицательное — на 0."""
     try:
         places = int(value)
     except (TypeError, ValueError):
@@ -245,6 +272,7 @@ def _decimal_places(value: Any) -> int:
 
 
 def _load_onewire(telem: dict[str, Any]) -> OneWireConfig:
+    """Собирает секцию ``[Telemetry.OneWire]`` и ROM из файла зон."""
     section = _pick(telem, "OneWire", "onewire", default={})
     if not isinstance(section, dict):
         section = {}
@@ -280,6 +308,10 @@ def _load_onewire(telem: dict[str, Any]) -> OneWireConfig:
 def _load_onewire_zones(
     path: Path,
 ) -> tuple[dict[str, tuple[str, ...]], str | None]:
+    """Зоны ``inside``/``outside`` и текст ошибки, если файла нет или он битый.
+
+    Пустая зона в файл не попадает и в словаре отсутствует.
+    """
     if not path.is_file():
         return {}, f"OneWire zones file not found: {path}"
     try:
@@ -302,6 +334,7 @@ def _load_onewire_zones(
 
 
 def _rom_list(value: Any) -> tuple[str, ...]:
+    """Список ROM зоны: строка или массив. Повторы схлопываются после нормализации."""
     if value is None:
         return ()
     if isinstance(value, str):

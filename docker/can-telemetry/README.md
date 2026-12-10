@@ -34,7 +34,7 @@ docker/
 
 ```bash
 IMAGE_NAME=can-telemetry-api
-IMAGE_VERSION=0.3.0-camozzi-1w
+IMAGE_VERSION=0.4.0-camozzi-1w
 PROJECT_NAME=can-telemetry      # каталог проекта и /opt/<PROJECT_NAME>
 CONTAINER_NAME=can-telemetry-api
 ```
@@ -52,13 +52,13 @@ CONTAINER_NAME=can-telemetry-api
 
 Результат в `docker/`:
 
-- `can-telemetry-0.3.0-camozzi-1w-<дата>.tar.gz` — образ;
-- `CanTelemetryDockerApp-v0.3.0-camozzi-1w-<дата>.tar.gz` — deploy bundle: каталог `can-telemetry/` (etc, compose, image.conf, `.env`, пустые logs/data), архив образа, `install-docker-from-tar.sh` и `onewire-setup.sh`.
+- `can-telemetry-0.4.0-camozzi-1w-<дата>.tar.gz` — образ;
+- `CanTelemetryDockerApp-v0.4.0-camozzi-1w-<дата>.tar.gz` — deploy bundle: каталог `can-telemetry/` (etc, compose, image.conf, `.env`, пустые logs/data), архив образа, `install-docker-from-tar.sh` и `onewire-setup.sh`.
 
 На плате:
 
 ```bash
-tar -xzf CanTelemetryDockerApp-v0.3.0-camozzi-1w-<дата>.tar.gz
+tar -xzf CanTelemetryDockerApp-v0.4.0-camozzi-1w-<дата>.tar.gz
 cd CanTelemetryDockerApp
 sudo ./install-docker-from-tar.sh --copy-to-opt
 ```

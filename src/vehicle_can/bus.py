@@ -1,7 +1,10 @@
+# coding: utf-8
+"""Открытие и закрытие шины SocketCAN через python-can."""
+
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from models.data_models import CanConfig
@@ -12,8 +15,8 @@ except ImportError:
     can = None  # type: ignore[assignment]
 
 
-def open_bus(cfg: CanConfig, logger: logging.Logger):
-    """Open python-can Bus; returns None if python-can unavailable."""
+def open_bus(cfg: CanConfig, logger: logging.Logger) -> Any | None:
+    """Открывает ``can.Bus``. ``None``, если пакета нет или интерфейс не поднялся."""
     if can is None:
         logger.error("python-can not installed")
         return None
@@ -36,7 +39,8 @@ def open_bus(cfg: CanConfig, logger: logging.Logger):
         return None
 
 
-def shutdown_bus(bus, logger: logging.Logger) -> None:
+def shutdown_bus(bus: Any, logger: logging.Logger) -> None:
+    """Закрывает шину. ``None`` и ошибка ``shutdown`` не роняют процесс."""
     if bus is None:
         return
     try:

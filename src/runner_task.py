@@ -1,3 +1,6 @@
+# coding: utf-8
+"""Фоновые задачи: чтение CAN, симуляция температуры и опрос 1-wire."""
+
 from __future__ import annotations
 
 import asyncio
@@ -6,12 +9,13 @@ import logging
 from typing import Any
 
 from vehicle_can.decoders.base import CanTelemetryDecoder, j1939_pgn_from_id
-from models.data_models import AppConfig
+from models.data_models import AppConfig, CacheConfig
 from telemetry.cache import TelemetryCache
 from telemetry.onewire import CycleAggregator, parse_digitemprc, parse_sample_line
 
 
-def _throttle_enabled(cache_cfg) -> bool:
+def _throttle_enabled(cache_cfg: CacheConfig) -> bool:
+    """True, если в конфиге кэша задан интервал или прореживание кадров."""
     if cache_cfg.min_interval_per_pgn_ms is not None:
         return True
     if (
@@ -29,6 +33,12 @@ async def can_reader_task(
     bus: Any,
     logger: logging.Logger,
 ) -> None:
+    """Читает кадры SocketCAN и передаёт их декодеру под ``cache.lock``.
+
+    ``bus.recv`` блокирующий, поэтому вызывается в потоке. Таймаут без кадра
+    не ошибка: цикл просто ждёт следующий. При включённом throttle часть кадров
+    отбрасывается до вызова декодера.
+    """
     if bus is None:
         logger.info("CAN reader not started (no bus)")
         return
@@ -38,6 +48,7 @@ async def can_reader_task(
         try:
 
             def _recv() -> Any:
+                """Один блокирующий приём кадра; None — таймаут."""
                 return bus.recv(timeout=timeout)
 
             msg = await asyncio.to_thread(_recv)
@@ -70,6 +81,10 @@ async def temperature_sim_task(
     cache: TelemetryCache,
     logger: logging.Logger,
 ) -> None:
+    """Двигает зоны ``inside`` и ``outside`` вокруг целей, если режим ``simulated``.
+
+    В остальных режимах задача сразу завершается и температуру не трогает.
+    """
     if cfg.telemetry.temperature_mode != "simulated":
         return
     interval = max(cfg.telemetry.sim_tick_seconds, 0.1)
@@ -87,10 +102,12 @@ async def temperature_sim_task(
 
 
 def _digitemp_delay_arg(delay_seconds: float) -> str:
+    """Пауза digitemp ``-d`` в целых секундах, не меньше одной."""
     return str(max(1, int(round(delay_seconds))))
 
 
 async def _drain_stderr(stream: asyncio.StreamReader, logger: logging.Logger) -> None:
+    """Пишет stderr digitemp в лог, чтобы буфер канала не переполнялся."""
     while True:
         raw = await stream.readline()
         if not raw:
@@ -105,6 +122,13 @@ async def _run_digitemp(
     cache: TelemetryCache,
     logger: logging.Logger,
 ) -> None:
+    """Один запуск digitemp до его завершения.
+
+    Процесс крутится с ``-n 0`` и печатает строку на каждый датчик.
+    Индекс строки сопоставляется с ROM из ``digitemprc``. В кэш пишется
+    среднее зоны за завершённый цикл, а не сырое значение одного датчика.
+    При отмене задачи процесс убивается, чтобы не оставить порт занятым.
+    """
     ow = cfg.telemetry.onewire
     try:
         with open(ow.config_file, encoding="utf-8", errors="replace") as fh:
@@ -175,6 +199,12 @@ async def onewire_reader_task(
     cache: TelemetryCache,
     logger: logging.Logger,
 ) -> None:
+    """Держит опрос 1-wire, пока выбран режим ``onewire``.
+
+    Нет файла зон или он пуст — задача пишет ошибку и выходит: двери при этом
+    продолжают работать, а ``temperatures`` остаётся пустым. Падение digitemp
+    не останавливает цикл: после паузы процесс запускается снова.
+    """
     if cfg.telemetry.temperature_mode != "onewire":
         return
     ow = cfg.telemetry.onewire

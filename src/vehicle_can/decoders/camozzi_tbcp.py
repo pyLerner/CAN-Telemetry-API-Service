@@ -1,3 +1,6 @@
+# coding: utf-8
+"""Декодер дверей Камоцци (ТВСР.00125-01 95 01): один кадр DOZC2 на проём."""
+
 from __future__ import annotations
 
 import logging
@@ -15,30 +18,30 @@ _FIELD_ERROR = 0b10
 
 
 class CamozziTbcpDecoder:
-    """
-    Camozzi door ECU decoder (doc/МининТроллейбус/TBCP-00125-01-95-01_pdf_A_2.pdf,
-    ТВСР.00125-01 95 01):
-    - J1939, ECU source address = base-address + N (N = door opening index from 0).
-    - DOZC2 «Пакет события» PGN 0xFD1E (ID 0x18FD1E<SA>), 2-bit fields
-      (00 inactive, 01 active, 02 error, 03 not available):
-        3.5 doors opened, 4.3 closing, 4.5 opening, 4.7 closed.
-    - API: any error => unknown-state; closed (no motion) => close;
-      opened / opening / closing => open; otherwise unknown-state.
+    """Двери Камоцци по документу ТВСР.00125-01 95 01.
+
+    Номер двери — адрес источника J1939: ``base-address + N`` (по умолчанию
+    ``0xCC`` — дверь 1). Кадр DOZC2, PGN ``0xFD1E``. Поля по 2 бита:
+    00 неактивно, 01 активно, 02 ошибка, 03 нет данных.
+    Ошибка даёт ``unknown``. «Закрыты» без движения — ``close``.
+    Открыты, открываются или закрываются — ``open``.
+    Задний ход и температуру этот декодер не пишет.
     """
 
     _PGN_DOZC2 = 0xFD1E
     _BASE_ADDRESS = 0xCC
 
     def __init__(self) -> None:
-        self._debug = False
-        self._pgn = self._PGN_DOZC2
-        self._door_count = 3
-        self._door_unknown_state = "unknown"
+        self._debug: bool = False
+        self._pgn: int = self._PGN_DOZC2
+        self._door_count: int = 3
+        self._door_unknown_state: str = "unknown"
         self._sa_to_door: dict[int, str] = self._default_addresses(
             self._BASE_ADDRESS, self._door_count
         )
 
     def configure(self, mapping: dict[str, Any]) -> None:
+        """PGN, число дверей и таблица «адрес ЭБУ → номер двери»."""
         door_cfg = _as_dict(mapping.get("doors"))
         system_cfg = _as_dict(mapping.get("_system"))
         cache_cfg = _as_dict(mapping.get("_cache"))
@@ -69,6 +72,7 @@ class CamozziTbcpDecoder:
             )
 
     def decode_frame(self, msg: Any, cache: TelemetryCache) -> None:
+        """Обновляет одну дверь, если PGN и адрес источника совпали с таблицей."""
         if not getattr(msg, "is_extended_id", True):
             return
         arb = int(msg.arbitration_id)
@@ -95,15 +99,17 @@ class CamozziTbcpDecoder:
 
     @staticmethod
     def _default_addresses(base: int, door_count: int) -> dict[int, str]:
+        """Адреса ``base``…``base+N-1`` соответствуют дверям ``1``…``N``."""
         return {(base + i) & 0xFF: str(i + 1) for i in range(door_count)}
 
 
 def _field(data: bytes, byte_no: int, bit_no: int) -> int:
-    """Position «byte.bit» as in the PDF: both 1-based, bit 1 = LSB."""
+    """2 бита поля «байт.бит» из PDF: нумерация с 1, бит 1 — младший."""
     return (int(data[byte_no - 1]) >> (bit_no - 1)) & 0b11
 
 
 def _dozc2_fields(data: bytes) -> dict[str, int]:
+    """Четыре поля DOZC2: открыты, закрываются, открываются, закрыты."""
     return {
         "opened": _field(data, 3, 5),
         "closing": _field(data, 4, 3),
@@ -113,6 +119,7 @@ def _dozc2_fields(data: bytes) -> dict[str, int]:
 
 
 def _door_api_state(fields: dict[str, int], unknown_state: str) -> str:
+    """Правило API: ошибка → unknown, закрыта без движения → close, движение → open."""
     if _FIELD_ERROR in fields.values():
         return unknown_state
     moving = fields["opening"] == _FIELD_ACTIVE or fields["closing"] == _FIELD_ACTIVE
@@ -124,6 +131,7 @@ def _door_api_state(fields: dict[str, int], unknown_state: str) -> str:
 
 
 def _parse_addresses(raw: Any, door_count: int) -> dict[int, str]:
+    """Явная таблица адресов из конфига. Номер двери вне 1…DoorCount отбрасывается."""
     if not isinstance(raw, dict):
         return {}
     out: dict[int, str] = {}
@@ -140,10 +148,12 @@ def _parse_addresses(raw: Any, door_count: int) -> dict[int, str]:
 
 
 def _as_dict(v: Any) -> dict[str, Any]:
+    """Словарь секции конфига или пустой словарь."""
     return v if isinstance(v, dict) else {}
 
 
 def _to_number(value: Any, default: float) -> float:
+    """Число из конфига или значение по умолчанию."""
     try:
         return float(value)
     except (TypeError, ValueError):
@@ -151,6 +161,7 @@ def _to_number(value: Any, default: float) -> float:
 
 
 def _parse_id(value: Any) -> int | None:
+    """Целое или строка ``0x..``. Логическое значение не считается адресом."""
     if isinstance(value, bool):
         return None
     if isinstance(value, int):

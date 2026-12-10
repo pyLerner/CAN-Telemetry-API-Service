@@ -42,7 +42,7 @@ uv run python src/main.py --config etc/telemetry-provider.toml
 
 Сборка и запуск в контейнере на плате с **host network** и SocketCAN **`can0`** (интерфейс поднимает **`can0-setup.service`** на хосте; контейнер только ждёт `can0` и читает шину).
 
-Имя и версия образа задаются в одном месте — [docker/can-telemetry/docker/image.conf](docker/can-telemetry/docker/image.conf) (`IMAGE_NAME=can-telemetry-api`, `IMAGE_VERSION=0.3.0-camozzi-1w`). Подробности: [docker/can-telemetry/README.md](docker/can-telemetry/README.md).
+Имя и версия образа задаются в одном месте — [docker/can-telemetry/docker/image.conf](docker/can-telemetry/docker/image.conf) (`IMAGE_NAME=can-telemetry-api`, `IMAGE_VERSION=0.4.0-camozzi-1w`). Подробности: [docker/can-telemetry/README.md](docker/can-telemetry/README.md).
 
 ### Сборка на рабочей станции и установка из архива (рекомендуется)
 
@@ -51,7 +51,7 @@ uv run python src/main.py --config etc/telemetry-provider.toml
 ./docker/can-telemetry/docker/build-off-board.sh
 
 # 2. На плате: распаковать bundle и установить
-tar -xzf CanTelemetryDockerApp-v0.3.0-camozzi-1w-*.tar.gz
+tar -xzf CanTelemetryDockerApp-v0.4.0-camozzi-1w-*.tar.gz
 cd CanTelemetryDockerApp
 sudo ./install-docker-from-tar.sh --copy-to-opt
 ```

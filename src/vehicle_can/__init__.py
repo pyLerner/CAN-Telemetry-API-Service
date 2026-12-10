@@ -1,1 +1,5 @@
-# SocketCAN transport and telemetry decoders (package name avoids shadowing python-can's `can`).
+# coding: utf-8
+"""Транспорт SocketCAN и декодеры телеметрии.
+
+Имя пакета ``vehicle_can``, а не ``can``: иначе он перекрывает модуль python-can.
+"""

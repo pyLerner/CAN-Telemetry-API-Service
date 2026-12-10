@@ -1,9 +1,10 @@
+# coding: utf-8
+"""Профиль Bus-FMS: тот же разбор DBC, что у общего декодера."""
+
 from __future__ import annotations
 
 from vehicle_can.decoders.dbc_generic import DbcGenericDecoder
 
 
 class BusFmsDecoder(DbcGenericDecoder):
-    """Bus-FMS / FMS-Standard stacks are typically expressed as J1939 DBC; same as DbcGeneric."""
-
-    pass
+    """Имя ``bus-fms`` в конфиге. Разбор кадров полностью совпадает с ``dbc``."""

@@ -1,3 +1,6 @@
+# coding: utf-8
+"""Выбор класса декодера по имени из конфига или по полному пути модуля."""
+
 from __future__ import annotations
 
 import importlib
@@ -25,6 +28,7 @@ BUILTIN_DECODERS: dict[str, Type[CanTelemetryDecoder]] = {
 
 
 def load_decoder_class(name_or_fqn: str) -> Type[CanTelemetryDecoder]:
+    """Встроенное имя (``t856``, ``camozzi-tbcp``, …) или строка ``модуль:Класс``."""
     s = name_or_fqn.strip()
     if ":" in s:
         mod_name, _, cls_name = s.partition(":")
@@ -42,6 +46,10 @@ def load_decoder_class(name_or_fqn: str) -> Type[CanTelemetryDecoder]:
 
 
 def build_decoder(cfg: AppConfig) -> CanTelemetryDecoder:
+    """Создаёт декодер и передаёт ему маппинг, отладку, число дверей и режим температуры.
+
+    Режим температуры нужен, чтобы при ``onewire`` декодер не затирал зоны с шины.
+    """
     cls = load_decoder_class(cfg.can.decoder)
     dec: Any = cls()
     mapping = dict(cfg.mapping)

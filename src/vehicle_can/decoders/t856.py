@@ -1,3 +1,6 @@
+# coding: utf-8
+"""Декодер Т856: двери, задний ход и температура салона/улицы из трёх кадров CAN."""
+
 from __future__ import annotations
 
 import logging
@@ -12,13 +15,14 @@ log = logging.getLogger("can-telemetry.t856")
 
 
 class T856Decoder:
-    """
-    T856 decoder (doc/Согласование_телеметрии_Т856_Нижний_Новгород_v1_2026_03_10.pdf):
-    - 0x18FF6227 Temperatures1
-    - 0x18FF6427 IO (reverse)
-    - 0x18FF6527 Doors (§2.6): per door 2-bit opening / closed / closing fields.
-      Validated against field logs debug/20260521/.
-    - API: close when «закрыта» active; opening/closing active => open; else open.
+    """Кадры Т856 из PDF согласования телеметрии Нижнего Новгорода.
+
+    - ``0x18FF6227`` Temperatures1: салон (байт−40) и улица (uint16·0.03125−273).
+    - ``0x18FF6427`` IO: задний ход, если код передачи равен ``reverse-code`` (124).
+    - ``0x18FF6527`` двери, §2.6: на дверь три 2-битных поля. «Закрыта» без движения
+      даёт ``close``; открывается или закрывается — ``open``.
+    Температура пишется в кэш только при режиме ``can``. Иначе её источник — 1-wire
+    или симуляция, и этот кадр зоны не затирает.
     """
 
     _ID_TEMPERATURES1 = 0x18FF6227
@@ -26,22 +30,23 @@ class T856Decoder:
     _ID_DOORS = 0x18FF6527
 
     def __init__(self) -> None:
-        self._debug = False
-        self._queue_len = 5
-        self._average_all_zone = True
+        self._debug: bool = False
+        self._queue_len: int = 5
+        self._average_all_zone: bool = True
         self._sensor_selection: list[int] = [1, 2]
-        self._reverse_code = 124
+        self._reverse_code: int = 124
         self._inside_queues: dict[int, deque[float]] = {}
         self._outside_queue: deque[float] = deque(maxlen=5)
-        self._id_match_mode = "arbitration-id"
+        self._id_match_mode: str = "arbitration-id"
         self._temperature_ids: set[int] = {self._ID_TEMPERATURES1}
         self._io_ids: set[int] = {self._ID_IO}
         self._door_ids: set[int] = {self._ID_DOORS}
-        self._door_count = 4
-        self._door_unknown_state = "unknown"
-        self._write_can_temperature = True
+        self._door_count: int = 4
+        self._door_unknown_state: str = "unknown"
+        self._write_can_temperature: bool = True
 
     def configure(self, mapping: dict[str, Any]) -> None:
+        """Читает очереди усреднения, набор датчиков салона и CAN ID кадров."""
         temp_cfg = _as_dict(mapping.get("temperature"))
         door_cfg = _as_dict(mapping.get("doors"))
         ids_cfg = _as_dict(mapping.get("ids"))
@@ -101,6 +106,7 @@ class T856Decoder:
             )
 
     def decode_frame(self, msg: Any, cache: TelemetryCache) -> None:
+        """Направляет кадр в разбор температуры, передачи или дверей по ID."""
         arb = int(msg.arbitration_id)
         data = bytes(msg.data)
         if self._matches_id(arb, self._temperature_ids):
@@ -113,12 +119,14 @@ class T856Decoder:
             self._decode_doors(data, cache)
 
     def _matches_id(self, arbitration_id: int, allowed: set[int]) -> bool:
+        """Совпадение по полному ID или только по PGN, как задано в ``match-mode``."""
         if self._id_match_mode == "pgn":
             pgn = _j1939_pgn(arbitration_id)
             return pgn in allowed
         return arbitration_id in allowed
 
     def _decode_temperatures1(self, data: bytes, cache: TelemetryCache) -> None:
+        """Салон — среднее очередей выбранных датчиков, улица — среднее своей очереди."""
         if not self._write_can_temperature:
             return
         if len(data) < 6:
@@ -153,6 +161,7 @@ class T856Decoder:
             )
 
     def _decode_io(self, data: bytes, cache: TelemetryCache) -> None:
+        """Байт кода передачи: равен ``reverse-code`` — задний ход включён."""
         if len(data) < 5:
             return
         gear_code = int(data[4])
@@ -166,6 +175,7 @@ class T856Decoder:
             )
 
     def _decode_doors(self, data: bytes, cache: TelemetryCache) -> None:
+        """Состояние каждой двери 1…DoorCount. Короткий кадр — состояние unknown."""
         if len(data) < 6:
             for door in range(1, self._door_count + 1):
                 cache.set_door(str(door), self._door_unknown_state)
@@ -181,6 +191,7 @@ class T856Decoder:
                 )
 
     def _compute_inside_average(self) -> float | None:
+        """Среднее салона по всем выбранным датчикам или только по первому."""
         if self._average_all_zone:
             values: list[float] = []
             for sid in self._sensor_selection:
@@ -191,6 +202,7 @@ class T856Decoder:
 
 
 def _door_api_state(data: bytes, door_idx: int) -> str:
+    """``close``, только если активна «закрыта» и нет движения. Иначе ``open``."""
     opening = _door_status(data, door_idx, "opening")
     closing = _door_status(data, door_idx, "closing")
     closed = _door_status(data, door_idx, "closed")
@@ -202,7 +214,7 @@ def _door_api_state(data: bytes, door_idx: int) -> str:
 
 
 def _door_status(data: bytes, door_idx: int, kind: str) -> bool:
-    """PDF §2.6: 2-bit field value 1 means status active."""
+    """Поле двери из PDF §2.6 активно, когда 2-битное значение равно 1."""
     if door_idx < 1 or door_idx > 8:
         return False
     if door_idx <= 4:
@@ -218,14 +230,17 @@ def _door_status(data: bytes, door_idx: int, kind: str) -> bool:
 
 
 def _as_dict(v: Any) -> dict[str, Any]:
+    """Словарь конфига или пустой словарь, если секции нет."""
     return v if isinstance(v, dict) else {}
 
 
 def _j1939_pgn(arbitration_id: int) -> int:
+    """PGN из расширенного идентификатора, без приоритета и адреса источника."""
     return (int(arbitration_id) >> 8) & 0x3FFFF
 
 
 def _to_number(value: Any, default: float) -> float:
+    """Число из конфига или значение по умолчанию."""
     try:
         return float(value)
     except (TypeError, ValueError):
@@ -233,6 +248,7 @@ def _to_number(value: Any, default: float) -> float:
 
 
 def _parse_sensors(raw: Any) -> list[int]:
+    """Номера салонных датчиков 1 и 2. ``all`` и пустой список — оба."""
     if isinstance(raw, str) and raw.strip().lower() == "all":
         return [1, 2]
     if isinstance(raw, Iterable) and not isinstance(raw, (str, bytes, dict)):
@@ -249,6 +265,7 @@ def _parse_sensors(raw: Any) -> list[int]:
 
 
 def _parse_id_set(raw: Any, default: int) -> set[int]:
+    """Один ID, строка или список. Пустой разбор заменяется ID по умолчанию."""
     if raw is None:
         return {default}
     if isinstance(raw, (int, str)):
@@ -262,6 +279,7 @@ def _parse_id_set(raw: Any, default: int) -> set[int]:
 
 
 def _parse_id(value: Any) -> int | None:
+    """Целое или строка с основанием 0 (``0x`` допускается). Иначе ``None``."""
     if isinstance(value, int):
         return int(value)
     if isinstance(value, str):
@@ -276,6 +294,7 @@ def _parse_id(value: Any) -> int | None:
 
 
 def _avg(values: Iterable[float]) -> float | None:
+    """Среднее или ``None``, если выборка пустая."""
     vals = list(values)
     if not vals:
         return None

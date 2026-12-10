@@ -10,7 +10,7 @@ WORKDIR /app
 
 COPY pyproject.toml uv.lock /app/
 
-RUN pip install uv \
+RUN pip install uv==0.12.21 \
     && uv export --frozen --no-dev --no-emit-project --no-hashes -o /app/requirements.txt
 
 RUN python -m venv /opt/venv \
@@ -30,6 +30,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 WORKDIR /app
 
+# hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \

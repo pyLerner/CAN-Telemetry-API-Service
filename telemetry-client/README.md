@@ -21,14 +21,23 @@
 
 ## Требования
 
-- Python **3.10+**, только stdlib
+- Python **3.8+**, только stdlib
 - CAN Telemetry API (по умолчанию `192.168.9.220:7080`)
+
+Две реализации клиента:
+
+| Файл | Python | Часовые пояса |
+|------|--------|---------------|
+| [`door_logger.py`](door_logger.py) | **≥ 3.9** (`zoneinfo`) | `utc`, `local`, IANA |
+| [`door_logger_py38.py`](door_logger_py38.py) | **3.8** | только `utc`, `local` |
+
+`install.sh` выбирает скрипт по версии `/usr/bin/python3` и прописывает его в `ExecStart` unit’а.
 
 ## Конфигурация (INI)
 
 Файл [`client.ini`](client.ini) в репозитории — рабочий шаблон; на плате: `/opt/telemetry-client/etc/client.ini`.
 
-При каждом запуске `door_logger.py` **пересоздаёт** INI по пути `-c` (дефолты → старый файл → CLI).
+При каждом запуске логгера INI по пути `-c` **пересоздаётся** (дефолты → старый файл → CLI).
 
 Секция `[client]`:
 
@@ -42,7 +51,7 @@
 | `write-unknown-state` | `false` | писать переходы с/на `unknown` |
 | `write-initial-state` | `true` | записать все двери при первом опросе |
 | `timeout` | `60` | авто-закрытие `open`, сек (`0` = выключено) |
-| `timezone` | `local` | `utc`, `local` или IANA (`Europe/Moscow`) |
+| `timezone` | `local` | `utc` / `local`; IANA (`Europe/Moscow`) **только Python ≥ 3.9** |
 
 ## CLI
 
@@ -56,7 +65,7 @@
 | `-u` / `--unknown` | `true` / `false` — логировать `unknown` |
 | `-l` / `--last-state-only` | `true` / `false` — режим одной строки на дверь |
 | `--timeout` | авто-закрытие `open`, сек (`0` = выключено) |
-| `-t` / `--timezone` | `utc`, `local` или IANA-зона |
+| `-t` / `--timezone` | `utc`, `local`; IANA — только на Python ≥ 3.9 |
 | `--help` | справка |
 
 Приоритет: дефолты → существующий `-c` (до перезаписи) → CLI.
@@ -95,7 +104,7 @@
 
 - `utc` — UTC
 - `local` — системная зона хоста (`/etc/localtime`)
-- иначе — IANA, например `Europe/Moscow`
+- IANA, например `Europe/Moscow` — **только** с [`door_logger.py`](door_logger.py) на **Python ≥ 3.9**; на 3.8 (`door_logger_py38.py`) приведёт к ошибке при старте
 
 ## Установка
 
@@ -105,7 +114,9 @@
 sudo ./install.sh
 ```
 
-Копирует `door_logger.py` и `client.ini` → `/opt/telemetry-client/etc/client.ini`, создаёт каталог из `log-path`, назначает владельца **1000:1000**. Сервис systemd работает от **UID 1000**.
+Копирует оба логгера и `client.ini` → `/opt/telemetry-client/etc/client.ini`, создаёт каталог из `log-path`, назначает владельца **1000:1000**. Сервис systemd работает от **UID 1000**.
+
+По версии Python: **&lt; 3.9** → `ExecStart` на `door_logger_py38.py`, иначе → `door_logger.py` (путь подставляется в unit при установке литералом через `sed`).
 
 ### Удалённая установка (SSH)
 
@@ -144,17 +155,22 @@ sudo systemctl stop telemetry-client.service
 ## Ручной запуск
 
 ```bash
+# Python >= 3.9
 python3 door_logger.py -c ./client.ini
 python3 door_logger.py -h 192.168.9.220 -p 7080 --interval 0.3 --timeout 60 -i true -l true -t local
+
+# Python 3.8
+python3 door_logger_py38.py -c ./client.ini
 ```
 
 ## Файлы
 
 | Файл | Назначение |
 |------|------------|
-| `door_logger.py` | программа-клиент |
+| `door_logger.py` | клиент для Python ≥ 3.9 |
+| `door_logger_py38.py` | клиент для Python 3.8 (без IANA) |
 | `client.ini` | рабочий конфиг (в git) |
 | `client.ini.example` | справочная копия |
-| `telemetry-client.service` | systemd unit (User=1000) |
-| `install.sh` | установка в `/opt/telemetry-client` |
+| `telemetry-client.service` | systemd unit-шаблон (User=1000; путь логгера правит install.sh) |
+| `install.sh` | установка в `/opt/telemetry-client`, выбор логгера по версии Python |
 | `install-remote.sh` | установка по SSH |

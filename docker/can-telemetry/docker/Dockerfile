@@ -8,16 +8,10 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 WORKDIR /app
 
-COPY pyproject.toml /app/
+COPY pyproject.toml uv.lock /app/
 
-RUN python - <<'PY'
-import pathlib
-import tomllib
-
-data = tomllib.loads(pathlib.Path("/app/pyproject.toml").read_text(encoding="utf-8"))
-deps = data.get("project", {}).get("dependencies", [])
-pathlib.Path("/app/requirements.txt").write_text("\n".join(deps) + "\n", encoding="utf-8")
-PY
+RUN pip install uv==0.12.21 \
+    && uv export --frozen --no-dev --no-emit-project --no-hashes -o /app/requirements.txt
 
 RUN python -m venv /opt/venv \
     && /opt/venv/bin/pip install --upgrade pip setuptools wheel \
@@ -36,9 +30,11 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 WORKDIR /app
 
+# hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
+        digitemp \
         iproute2 \
         tzdata \
     && ln -sf /usr/share/zoneinfo/Etc/UTC /etc/localtime \
@@ -49,7 +45,7 @@ RUN apt-get update \
 COPY --from=builder /opt/venv /opt/venv
 COPY --from=builder /app/requirements.txt /app/requirements.txt
 COPY --from=builder /app/src /app/src
-COPY docker/entrypoint.sh /app/entrypoint.sh
+COPY docker/can-telemetry/docker/entrypoint.sh /app/entrypoint.sh
 
 RUN chmod +x /app/entrypoint.sh \
     && useradd --uid 1000 --create-home --shell /usr/sbin/nologin cantelemetry \

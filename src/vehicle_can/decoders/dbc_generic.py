@@ -1,3 +1,6 @@
+# coding: utf-8
+"""Декодер DBC: двери, задний ход и температура по таблице имён сигналов."""
+
 from __future__ import annotations
 
 import logging
@@ -14,16 +17,24 @@ log = logging.getLogger("can-telemetry.dbc")
 
 
 class DbcGenericDecoder:
-    """
-    Decode frames using a DBC file and optional [Mapping.signal_map] table:
-    door_1..door_N -> signal name, reverse -> signal, inside/outside -> signal.
+    """Разбирает кадр через cantools и ``signal_map``.
+
+    Ключи карты: ``door_N``, ``reverse``, ``inside``, ``outside``. Значения —
+    точные имена сигналов в DBC. Температура пишется только в режиме ``can``.
+    Нет файла DBC — декодер молча пропускает кадры.
     """
 
     def __init__(self) -> None:
         self._db: cantools.database.Database | None = None
         self._signal_map: dict[str, str] = {}
+        self._write_can_temperature = True
 
     def configure(self, mapping: dict[str, Any]) -> None:
+        """Загружает DBC и карту сигналов. Запоминает, можно ли писать температуру."""
+        telem_cfg = mapping.get("_telemetry")
+        if isinstance(telem_cfg, dict):
+            mode = str(telem_cfg.get("temperature-mode", "can")).strip().lower()
+            self._write_can_temperature = mode == "can"
         path = mapping.get("dbc_path") or mapping.get("DbcPath")
         if not path:
             log.warning("DbcGenericDecoder: no dbc_path in Mapping; decoder is inactive")
@@ -41,6 +52,7 @@ class DbcGenericDecoder:
         self._signal_map = {str(k).lower(): str(v) for k, v in sm.items()}
 
     def decode_frame(self, msg: can.Message, cache: TelemetryCache) -> None:
+        """Кладёт в кэш двери, задний ход и, в режиме ``can``, температуры."""
         if self._db is None:
             return
         try:
@@ -55,6 +67,7 @@ class DbcGenericDecoder:
             return
 
         def sig_val(name: str) -> float | int | str | None:
+            """Значение сигнала из разобранного кадра или ``None``, если его нет."""
             if name not in decoded:
                 return None
             return decoded[name]  # type: ignore[no-any-return]
@@ -79,20 +92,22 @@ class DbcGenericDecoder:
                     else str(v).lower() in ("1", "true", "on")
                 )
 
-        for zone, key in (("inside", "inside"), ("outside", "outside")):
-            sig = self._signal_map.get(key)
-            if not sig:
-                continue
-            v = sig_val(sig)
-            if v is None:
-                continue
-            try:
-                cache.set_temperature(zone, float(v))
-            except (TypeError, ValueError):
-                pass
+        if self._write_can_temperature:
+            for zone, key in (("inside", "inside"), ("outside", "outside")):
+                sig = self._signal_map.get(key)
+                if not sig:
+                    continue
+                v = sig_val(sig)
+                if v is None:
+                    continue
+                try:
+                    cache.set_temperature(zone, float(v))
+                except (TypeError, ValueError):
+                    pass
 
 
 def _door_from_value(v: float | int | str) -> str | None:
+    """``open``/``close`` из строки или из числа 1/0. Неизвестное значение — ``None``."""
     if isinstance(v, str):
         low = v.lower()
         if low in ("open", "closed", "close"):

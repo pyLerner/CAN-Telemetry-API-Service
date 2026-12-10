@@ -1,10 +1,18 @@
+# coding: utf-8
+"""Файловый лог сервиса с ротацией."""
+
+from __future__ import annotations
+
 import logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 
 def setup_logger(log_file: str | Path) -> logging.Logger:
-    """Create logger with rotating file handler."""
+    """Логгер ``can-telemetry``: файл до 1 МБ, пять архивов, кодировка UTF-8.
+
+    Повторный вызов не добавляет второй файловый обработчик.
+    """
     log_path = Path(log_file)
     log_path.parent.mkdir(parents=True, exist_ok=True)
 

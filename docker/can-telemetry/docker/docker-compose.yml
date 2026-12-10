@@ -1,0 +1,43 @@
+# Production compose: образ загружен через docker load (install-docker-from-tar.sh)
+# или собран на плате (build-rk3568.sh). IMAGE_NAME / IMAGE_VERSION / PROJECT_NAME — из .env (= image.conf).
+services:
+  can-telemetry-api:
+    image: ${IMAGE_NAME}:${IMAGE_VERSION}
+    container_name: ${CONTAINER_NAME}
+    restart: unless-stopped
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    devices:
+      - "/dev/ttyS0:/dev/ttyS0"
+    group_add:
+      - "${DIALOUT_GID:-20}"
+    environment:
+      TZ: UTC
+      CAN_TELEMETRY_HOME: /app
+      CAN_IFACE: can0
+      CAN_WAIT_SECONDS: "30"
+    volumes:
+      - /opt/${PROJECT_NAME}/etc:/app/etc:ro
+      - /opt/${PROJECT_NAME}/logs:/app/logs:rw
+      - /opt/${PROJECT_NAME}/data:/app/data:rw
+    user: "1000:1000"
+    command: ["python", "src/main.py", "--config", "/app/etc/telemetry-provider.toml"]
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+        mode: "non-blocking"
+        max-buffer-size: "4m"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:7080/api/ping', timeout=2)\"",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s

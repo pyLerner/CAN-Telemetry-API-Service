@@ -62,10 +62,22 @@ def _cache(door_count: int = 3) -> TelemetryCache:
     )
 
 
-def _decoder(doors: dict[str, Any] | None = None, door_count: int = 3) -> CamozziTbcpDecoder:
+def _decoder(
+    doors: dict[str, Any] | None = None,
+    door_count: int = 3,
+    reverse: dict[str, Any] | None = None,
+) -> CamozziTbcpDecoder:
     dec = CamozziTbcpDecoder()
-    dec.configure({"doors": doors or {}, "_cache": {"door-count": door_count}})
+    mapping: dict[str, Any] = {"doors": doors or {}, "_cache": {"door-count": door_count}}
+    if reverse is not None:
+        mapping["reverse"] = reverse
+    dec.configure(mapping)
     return dec
+
+
+def _etc2(current_gear: int, selected_gear: int = 125) -> bytes:
+    """ETC2: байт 0 — выбранная передача, байт 3 — текущая."""
+    return bytes([selected_gear & 0xFF, 0x00, 0x00, current_gear & 0xFF, 0, 0, 0, 0])
 
 
 def _feed(dec: CamozziTbcpDecoder, cache: TelemetryCache, *msgs: Msg) -> None:
@@ -156,6 +168,91 @@ def test_explicit_addresses_override_base_address() -> None:
         Msg(0x18FD1ECD, _dozc2(closed=ACTIVE)),
     )
     assert cache._doors == {"1": "open", "2": "unknown", "3": "close"}
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (124, True),
+        (123, True),
+        (125, False),
+        (126, False),
+        (251, False),
+    ],
+)
+def test_etc2_current_gear(raw: int, expected: bool) -> None:
+    cache = _cache()
+    selected = 124 if raw == 125 else 125
+    _feed(_decoder(), cache, Msg(0x18F00500, _etc2(raw, selected_gear=selected)))
+    assert cache._reverse is expected
+    assert cache._reverse_ts > 0.0
+
+
+@pytest.mark.parametrize("raw", [0xFE, 0xFF])
+def test_etc2_special_values_do_not_touch_reverse(raw: int) -> None:
+    cache = _cache()
+    _feed(_decoder(), cache, Msg(0x18F00500, _etc2(raw)))
+    assert cache._reverse is False
+    assert cache._reverse_ts == 0.0
+
+
+def test_etc2_short_frame_does_not_touch_reverse() -> None:
+    cache = _cache()
+    _feed(_decoder(), cache, Msg(0x18F00500, bytes([124, 0, 0])))
+    assert cache._reverse is False
+    assert cache._reverse_ts == 0.0
+
+
+@pytest.mark.parametrize(
+    "msg",
+    [
+        Msg(0x18F00510, _etc2(124)),
+        Msg(0x18FF0500, _etc2(124)),
+        Msg(0x500, _etc2(124), is_extended_id=False),
+    ],
+)
+def test_etc2_foreign_frames_ignored(msg: Msg) -> None:
+    cache = _cache()
+    _feed(_decoder(), cache, msg)
+    assert cache._reverse is False
+    assert cache._reverse_ts == 0.0
+
+
+def test_etc2_priority_does_not_matter() -> None:
+    cache = _cache()
+    _feed(_decoder(), cache, Msg(0x0CF00500, _etc2(124)))
+    assert cache._reverse is True
+
+
+def test_door_frame_does_not_clear_reverse() -> None:
+    cache = _cache()
+    dec = _decoder()
+    _feed(dec, cache, Msg(0x18F00500, _etc2(124)))
+    assert cache._reverse is True
+    stamped = cache._reverse_ts
+    _feed(dec, cache, Msg(0x18FD1ECC, _dozc2(closed=ACTIVE)))
+    assert cache._doors["1"] == "close"
+    assert cache._reverse is True
+    assert cache._reverse_ts == stamped
+
+
+def test_custom_reverse_pgn_and_source() -> None:
+    cache = _cache()
+    dec = _decoder(reverse={"pgn": "0xFF10", "source-address": "0x22"})
+    _feed(
+        dec,
+        cache,
+        Msg(0x18F00500, _etc2(124)),
+        Msg(0x18FF1022, _etc2(124)),
+    )
+    assert cache._reverse is True
+
+
+def test_reverse_source_address_zero_is_kept() -> None:
+    cache = _cache()
+    dec = _decoder(reverse={"pgn": "0xF005", "source-address": 0})
+    _feed(dec, cache, Msg(0x18F00500, _etc2(124)))
+    assert cache._reverse is True
 
 
 def test_custom_base_address_and_pgn() -> None:

@@ -1,0 +1,141 @@
+VERSION "HIPBNYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY/4/%%%/4/'%**4YYY///"
+
+
+NS_ : 
+	NS_DESC_
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	CAT_DEF_
+	CAT_
+	FILTER
+	BA_DEF_DEF_
+	EV_DATA_
+	ENVVAR_DATA_
+	SGTYPE_
+	SGTYPE_VAL_
+	BA_DEF_SGTYPE_
+	BA_SGTYPE_
+	SIG_TYPE_REF_
+	VAL_TABLE_
+	SIG_GROUP_
+	SIG_VALTYPE_
+	SIGTYPE_VALTYPE_
+
+BS_:
+
+BU_: DCU DCP DCDC1 DCDC2
+
+
+BO_ 2565866752 DCU_ETC2: 8 DCU
+ SG_ dcu_etc2_selected_gear : 0|8@1+ (1,-125) [-125|130] ""  DCP
+ SG_ dcu_etc2_actual_gear_ratio : 8|16@1+ (0.001,0) [0|65.535] ""  DCP
+ SG_ dcu_etc2_current_gear : 24|8@1+ (1,0) [-125|130] ""  DCP
+ SG_ dcu_etc2_requested_range : 32|16@1+ (1,0) [0|65535] ""  DCP
+ SG_ dcu_etc2_current_range : 48|16@1+ (1,0) [0|65535] ""  DCP
+
+BO_ 2566802983 DC1: 8 DCP
+ SG_ dc1_position_of_doors : 0|4@1+ (1,0) [0|0] ""  DCU
+ SG_ dc1_chair_lift_position : 4|2@1+ (1,0) [0|0] ""  DCU
+ SG_ dc1_status_2_of_doors : 6|2@1+ (1,0) [0|0] ""  DCU
+
+BO_ 2566911453 ACS_CTRL: 8 DCU
+ SG_ acs_oil_press_sens_tank_power : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ acs_evap_valve_inflow : 1|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ acs_evap_valve_outflow : 2|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ acs_evap_liq_sens_power : 3|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ acs_compressor_power : 4|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ acs_evap_power : 5|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ acs_oil_press_sens_power : 6|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ acs_vent1_pwm : 8|8@1+ (0.4,0) [0|100] "" Vector__XXX
+ SG_ acs_vent2_pwm : 16|8@1+ (0.4,0) [0|100] "" Vector__XXX
+ SG_ acs_cool_pump_pwm : 24|8@1+ (0.4,0) [0|100] "" Vector__XXX
+ SG_ acs_cond_pwm : 32|8@1+ (0.4,0) [0|100] "" Vector__XXX
+ SG_ acs_evap_pwm : 40|8@1+ (0.4,0) [0|100] "" Vector__XXX
+
+BO_ 2566861431 DCDC1_INFO: 8 DCDC1
+ SG_ dcdc1_fault_code : 0|8@1+ (1,0) [0|0] ""  DCU
+ SG_ dcdc1_input_voltage : 8|16@1+ (1,0) [0|0] "V"  DCU
+ SG_ dcdc1_output_voltage : 24|16@1+ (0.1,0) [0|0] "V"  DCU
+ SG_ dcdc1_output_current : 40|16@1+ (0.1,0) [0|0] "A"  DCU
+ SG_ dcdc1_heatsink_temp : 56|8@1+ (1,-50) [-50|0] "C*"  DCU
+ SG_ dcdc1_general_fault : 7|1@1+ (1,0) [0|0] ""  DCU
+ SG_ dcdc1_input_uv : 0|1@1+ (1,0) [0|0] ""  DCU
+ SG_ dcdc1_input_ov : 1|1@1+ (1,0) [0|0] ""  DCU
+ SG_ dcdc1_output_state : 2|1@1+ (1,0) [0|0] ""  DCU
+ SG_ dcdc1_can_state : 3|1@1+ (1,0) [0|0] ""  DCU
+ SG_ dcdc1_fault_ot : 4|1@1+ (1,0) [0|0] ""  DCU
+ SG_ dcdc1_output_sc : 5|1@1+ (1,0) [0|0] ""  DCU
+
+BO_ 2565812240 DCDC1_CTRL: 8 DCU
+ SG_ dcdc1_enable : 20|2@1+ (1,0) [0|0] ""  DCDC1
+ SG_ dcdc1_out_voltage : 24|16@1+ (0.1,0) [0|0] ""  DCDC1
+ SG_ dcdc1_out_current : 40|16@1+ (0.1,0) [0|0] ""  DCDC1
+
+BO_ 2566861447 DCDC2_INFO: 8 DCDC2
+ SG_ dcdc2_fault_code : 0|8@1+ (1,0) [0|0] ""  DCU
+ SG_ dcdc2_input_voltage : 8|16@1+ (1,0) [0|0] "V"  DCU
+ SG_ dcdc2_output_voltage : 24|16@1+ (0.1,0) [0|0] "V"  DCU
+ SG_ dcdc2_output_current : 40|16@1+ (0.1,0) [0|0] "A"  DCU
+ SG_ dcdc2_heatsink_temp : 56|8@1+ (1,-50) [-50|0] "C*"  DCU
+ SG_ dcdc2_general_fault : 7|1@1+ (1,0) [0|0] ""  DCU
+ SG_ dcdc2_input_uv : 0|1@1+ (1,0) [0|0] ""  DCU
+ SG_ dcdc2_input_ov : 1|1@1+ (1,0) [0|0] ""  DCU
+ SG_ dcdc2_output_state : 2|1@1+ (1,0) [0|0] ""  DCU
+ SG_ dcdc2_can_state : 3|1@1+ (1,0) [0|0] ""  DCU
+ SG_ dcdc2_fault_ot : 4|1@1+ (1,0) [0|0] ""  DCU
+ SG_ dcdc2_output_sc : 5|1@1+ (1,0) [0|0] ""  DCU
+
+BO_ 2565812256 DCDC2_CTRL: 8 DCU
+ SG_ dcdc2_enable : 20|2@1+ (1,0) [0|0] ""  DCDC2
+ SG_ dcdc2_out_voltage : 24|16@1+ (0.1,0) [0|0] ""  DCDC2
+ SG_ dcdc2_out_current : 40|16@1+ (0.1,0) [0|0] ""  DCDC2
+
+
+CM_ BU_ DCU "Drive Control Unit";
+CM_ BU_ DCP "Drive Control Panel";
+CM_ BO_ 2565866752 "State of transmission";
+CM_ SG_ 2565866752 dcu_etc2_selected_gear "SPN 524";
+CM_ SG_ 2565866752 dcu_etc2_actual_gear_ratio "SPN 526";
+CM_ SG_ 2565866752 dcu_etc2_current_gear "SPN 523";
+CM_ SG_ 2565866752 dcu_etc2_requested_range "SPN 162";
+CM_ SG_ 2565866752 dcu_etc2_current_range "SPN 163";
+CM_ SG_ 2566802983 dc1_position_of_doors "SPN 1821";
+CM_ SG_ 2566802983 dc1_chair_lift_position "SPN 1820";
+CM_ SG_ 2566802983 dc1_status_2_of_doors "SPN 3411";
+BA_DEF_ BO_  "GenMsgSendType" ENUM  "cyclic","spontaneous";
+BA_DEF_ BO_  "GenMsgCycleTime" INT 2 50000;
+BA_DEF_ BO_  "GenMsgAutoGenSnd" ENUM  "No","Yes";
+BA_DEF_ BO_  "GenMsgAutoGenDsp" ENUM  "No","Yes";
+BA_DEF_ SG_  "GenSigAutoGenSnd" ENUM  "No","Yes";
+BA_DEF_ SG_  "GenSigAutoGenDsp" ENUM  "No","Yes";
+BA_DEF_ SG_  "GenSigEnvVarType" ENUM  "int","float","undef";
+BA_DEF_ SG_  "GenSigEVName" STRING ;
+BA_DEF_ BU_  "GenNodAutoGenSnd" ENUM  "No","Yes";
+BA_DEF_ BU_  "GenNodAutoGenDsp" ENUM  "No","Yes";
+BA_DEF_DEF_  "GenMsgSendType" "spontaneous";
+BA_DEF_DEF_  "GenMsgCycleTime" 100;
+BA_DEF_DEF_  "GenMsgAutoGenSnd" "Yes";
+BA_DEF_DEF_  "GenMsgAutoGenDsp" "Yes";
+BA_DEF_DEF_  "GenSigAutoGenSnd" "";
+BA_DEF_DEF_  "GenSigAutoGenDsp" "";
+BA_DEF_DEF_  "GenSigEnvVarType" "undef";
+BA_DEF_DEF_  "GenSigEVName" "";
+BA_DEF_DEF_  "GenNodAutoGenSnd" "Yes";
+BA_DEF_DEF_  "GenNodAutoGenDsp" "Yes";
+BA_ "GenMsgSendType" BO_ 2565866752 0;
+BA_ "GenMsgCycleTime" BO_ 2565866752 100;
+BA_ "GenSigAutoGenSnd" SG_ 2565866752 dcu_etc2_current_range -1;
+BA_ "GenMsgSendType" BO_ 2566802983 0;
+BA_ "GenMsgCycleTime" BO_ 2566802983 100;
+BA_ "GenMsgSendType" BO_ 2566911453 0;
+BA_ "GenMsgCycleTime" BO_ 2566911453 100;
+BA_ "GenMsgSendType" BO_ 2566861431 0;
+BA_ "GenMsgCycleTime" BO_ 2566861431 100;
+BA_ "GenMsgSendType" BO_ 2565812240 0;
+BA_ "GenMsgCycleTime" BO_ 2565812240 100;
+BA_ "GenMsgSendType" BO_ 2566861447 0;
+BA_ "GenMsgCycleTime" BO_ 2566861447 100;
+BA_ "GenMsgSendType" BO_ 2565812256 0;
+BA_ "GenMsgCycleTime" BO_ 2565812256 100;

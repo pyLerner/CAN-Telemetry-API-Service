@@ -145,7 +145,7 @@ sudo ./scripts/onewire-setup.sh --serial /dev/ttyS0
 etc/
   telemetry-provider.toml   # [CAN].Decoder = "camozzi-tbcp"
   decoders/
-    camozzi-tbcp.toml       # [doors]
+    camozzi-tbcp.toml       # [doors], [reverse]
     t856.toml               # [temperature], [doors], [ids], [reverse]
 ```
 
@@ -314,9 +314,9 @@ reverse-code = 124
 
 ## Параметры `camozzi-tbcp` (двери Камоцци, ТВСР.00125-01 95 01)
 
-При `Decoder = "camozzi-tbcp"` параметры читаются из [etc/decoders/camozzi-tbcp.toml](../etc/decoders/camozzi-tbcp.toml), секция `[doors]`. Спецификация: [doc/МининТроллейбус/TBCP-00125-01-95-01_pdf_A_2.pdf](МининТроллейбус/TBCP-00125-01-95-01_pdf_A_2.pdf). Код: [src/vehicle_can/decoders/camozzi_tbcp.py](../src/vehicle_can/decoders/camozzi_tbcp.py).
+При `Decoder = "camozzi-tbcp"` параметры читаются из [etc/decoders/camozzi-tbcp.toml](../etc/decoders/camozzi-tbcp.toml), секции `[doors]` и `[reverse]`. Двери — [doc/МининТроллейбус/TBCP-00125-01-95-01_pdf_A_2.pdf](МининТроллейбус/TBCP-00125-01-95-01_pdf_A_2.pdf), передача — [doc/can_bus3-gear.dbc](can_bus3-gear.dbc) (`DCU_ETC2`). Код: [src/vehicle_can/decoders/camozzi_tbcp.py](../src/vehicle_can/decoders/camozzi_tbcp.py).
 
-Драйвер заполняет **только двери**. Задний ход и температуру он не пишет, поэтому API отдаёт `reverse = false`, а температуру — по значениям по умолчанию (при `TemperatureMode = "can"` — пустой объект).
+Драйвер заполняет двери и задний ход. Температуру он не пишет: при `TemperatureMode = "can"` объект `temperatures` пустой, в поставке температура идёт с 1-wire. Пока кадра ETC2 не было или он старше `StaleAfterSeconds`, API отдаёт `reverse = false`.
 
 ### Протокол
 
@@ -340,6 +340,10 @@ reverse-code = 124
 
 Кадр короче 4 байт → `unknown-state` для этой двери. Кадры с SA вне списка дверей и 11-битные кадры игнорируются. Количество дверей в API — `[Cache].DoorCount` основного конфига (для «Минина» `3`). Если DOZC2 перестаёт приходить, через `StaleAfterSeconds` дверь уходит в `unknown`.
 
+Задний ход — сообщение **DCU_ETC2**: PGN `0xF005`, SA `0x00` (ID `0x18F00500`, приоритет не важен), период 100 мс. Берётся текущая передача, байт 3 (SPN 523), а не выбранная (байт 0): во время переключения выбранная может стать задней раньше, чем включится. В строке DBC у этого сигнала смещение записано как 0; шкала J1939 и соседний SPN 524 задают смещение −125, его и применяет декодер.
+
+`gear = raw - 125`. `reverse = true`, если `gear < 0` (код 124 — передача −1; более отрицательные тоже задние). Нейтраль 125, передние 126…250 и парковка 251 дают `false`. `0xFE` и `0xFF` флаг не меняют. Кадр короче 4 байт тоже не меняет флаг. Если ETC2 перестаёт приходить, через `StaleAfterSeconds` API отдаёт `reverse = false`.
+
 ### `[doors]`
 
 | Параметр | Тип | По умолчанию | Описание |
@@ -349,6 +353,15 @@ reverse-code = 124
 | `addresses` | таблица `"<дверь>" = SA` | нет | Явное соответствие номера двери в API адресу ЭБУ; если задано, `base-address` не используется. Двери вне `1..DoorCount` отбрасываются. |
 | `unknown-state` | `unknown \| open \| close` | `unknown` | Состояние при ошибке/недоступности поля или коротком кадре. |
 
+### `[reverse]`
+
+| Параметр | Тип | По умолчанию | Описание |
+|----------|-----|--------------|----------|
+| `pgn` | `int\|string` | `0xF005` | PGN кадра `DCU_ETC2`. |
+| `source-address` | `int\|string` | `0x00` | Адрес источника DCU. Ноль — допустимый адрес, а не «значение не задано». |
+
+Смещение −125 и номер байта в конфиг не вынесены: это раскладка кадра.
+
 Пример `etc/decoders/camozzi-tbcp.toml`:
 
 ```toml
@@ -357,6 +370,10 @@ pgn = "0xFD1E"
 base-address = "0xCC"
 unknown-state = "unknown"
 # addresses = { "1" = "0xCC", "2" = "0xCD", "3" = "0xCE" }
+
+[reverse]
+pgn = "0xF005"
+source-address = "0x00"
 ```
 
 Открытые вопросы (нумерация битов, реальные SA, «Разрешение связи» КВУ) — в [doc/МининТроллейбус/PLAN_TODO.md](МининТроллейбус/PLAN_TODO.md).

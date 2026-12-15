@@ -25,11 +25,16 @@ class CamozziTbcpDecoder:
     00 неактивно, 01 активно, 02 ошибка, 03 нет данных.
     Ошибка даёт ``unknown``. «Закрыты» без движения — ``close``.
     Открыты, открываются или закрываются — ``open``.
-    Задний ход и температуру этот декодер не пишет.
+    Задний ход пишется из ETC2 (PGN ``0xF005``, SA ``0x00``, байт 3, SPN 523):
+    ``gear = raw - 125``, отрицательная передача — ``reverse``.
+    ``0xFE`` и ``0xFF`` флаг не меняют. Температуру этот декодер не пишет.
     """
 
     _PGN_DOZC2 = 0xFD1E
     _BASE_ADDRESS = 0xCC
+    _PGN_ETC2 = 0xF005
+    _ETC2_SA = 0x00
+    _GEAR_OFFSET = 125
 
     def __init__(self) -> None:
         self._debug: bool = False
@@ -39,10 +44,13 @@ class CamozziTbcpDecoder:
         self._sa_to_door: dict[int, str] = self._default_addresses(
             self._BASE_ADDRESS, self._door_count
         )
+        self._reverse_pgn: int = self._PGN_ETC2
+        self._reverse_sa: int = self._ETC2_SA
 
     def configure(self, mapping: dict[str, Any]) -> None:
-        """PGN, число дверей и таблица «адрес ЭБУ → номер двери»."""
+        """PGN дверей, таблица адресов и кадр ETC2 для заднего хода."""
         door_cfg = _as_dict(mapping.get("doors"))
+        reverse_cfg = _as_dict(mapping.get("reverse"))
         system_cfg = _as_dict(mapping.get("_system"))
         cache_cfg = _as_dict(mapping.get("_cache"))
 
@@ -63,22 +71,33 @@ class CamozziTbcpDecoder:
                 self._BASE_ADDRESS if base is None else base, self._door_count
             )
 
+        reverse_pgn = _parse_id(reverse_cfg.get("pgn"))
+        self._reverse_pgn = self._PGN_ETC2 if reverse_pgn is None else reverse_pgn
+        reverse_sa = _parse_id(reverse_cfg.get("source-address"))
+        self._reverse_sa = self._ETC2_SA if reverse_sa is None else (reverse_sa & 0xFF)
+
         if self._debug:
             log.debug(
-                "Camozzi TBCP configured: pgn=%s doors=%s unknown=%s",
+                "Camozzi TBCP configured: pgn=%s doors=%s unknown=%s reverse=%s sa=%s",
                 hex(self._pgn),
                 {hex(sa): door for sa, door in sorted(self._sa_to_door.items())},
                 self._door_unknown_state,
+                hex(self._reverse_pgn),
+                hex(self._reverse_sa),
             )
 
     def decode_frame(self, msg: Any, cache: TelemetryCache) -> None:
-        """Обновляет одну дверь, если PGN и адрес источника совпали с таблицей."""
+        """Обновляет дверь по DOZC2 или задний ход по текущей передаче ETC2."""
         if not getattr(msg, "is_extended_id", True):
             return
         arb = int(msg.arbitration_id)
-        if j1939_pgn_from_id(arb) != self._pgn:
+        pgn = j1939_pgn_from_id(arb)
+        sa = arb & 0xFF
+        if pgn == self._reverse_pgn and sa == self._reverse_sa:
+            self._decode_etc2(bytes(msg.data), cache)
+        if pgn != self._pgn:
             return
-        door = self._sa_to_door.get(arb & 0xFF)
+        door = self._sa_to_door.get(sa)
         if door is None:
             return
         data = bytes(msg.data)
@@ -95,6 +114,28 @@ class CamozziTbcpDecoder:
                 door,
                 fields,
                 state,
+            )
+
+    def _decode_etc2(self, data: bytes, cache: TelemetryCache) -> None:
+        """SPN 523, байт 3: передача = raw − 125. Отрицательная — задний ход.
+
+        ``0xFE`` (ошибка) и ``0xFF`` (нет данных) оставляют прежний флаг.
+        Короткий кадр тоже не обновляет кэш.
+        """
+        if len(data) < 4:
+            return
+        raw = int(data[3])
+        if raw >= 0xFE:
+            return
+        gear = raw - self._GEAR_OFFSET
+        is_reverse = gear < 0
+        cache.set_reverse(is_reverse)
+        if self._debug:
+            log.debug(
+                "Camozzi TBCP ETC2 raw-computed values: gear_raw=%s gear=%s reverse=%s",
+                raw,
+                gear,
+                is_reverse,
             )
 
     @staticmethod

@@ -63,7 +63,8 @@ Number of doors in API response is `1..Cache.DoorCount`.
 
 Returns current reverse gear state.  
 For T856 decoder: `reverse=true` only when ETC2 gear code equals `124` (Назад); otherwise `false`.
-For camozzi-tbcp decoder: not provided (always `false`).
+For camozzi-tbcp decoder: `DCU_ETC2` (PGN `0xF005`, source address `0x00`), byte 3 (SPN 523).
+`gear = raw - 125`; `reverse=true` when `gear < 0`. Raw `0xFE` and `0xFF` leave the previous flag.
 
 **Response** `200 OK`
 

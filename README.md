@@ -112,7 +112,7 @@ sudo systemctl disable --now can-telemetry.service
 
 | Драйвер | Файл настроек | Что отдаёт |
 |---------|---------------|------------|
-| `camozzi-tbcp` | [etc/decoders/camozzi-tbcp.toml](etc/decoders/camozzi-tbcp.toml) | Двери Камоцци (ТВСР.00125-01 95 01): DOZC2 PGN `0xFD1E`, дверь по адресу ЭБУ `0xCC + N`; `DoorCount = 3`. Температура в этой поставке — 1-wire (`TemperatureMode = "onewire"`), не шина |
+| `camozzi-tbcp` | [etc/decoders/camozzi-tbcp.toml](etc/decoders/camozzi-tbcp.toml) | Двери Камоцци (ТВСР.00125-01 95 01): DOZC2 PGN `0xFD1E`, дверь по адресу ЭБУ `0xCC + N`; `DoorCount = 3`. Задний ход — ETC2 PGN `0xF005`, байт 3, `raw - 125 < 0`. Температура в этой поставке — 1-wire (`TemperatureMode = "onewire"`), не шина |
 | `t856` | [etc/decoders/t856.toml](etc/decoders/t856.toml) | Двери `0x18FF6527` (PDF §2.6), задний ход, температура; обычно `DoorCount = 6` |
 
 ## HTTP API

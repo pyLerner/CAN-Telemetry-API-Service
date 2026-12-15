@@ -89,7 +89,8 @@ def test_switch_decoder_by_single_value(tmp_path: Path) -> None:
 
     cfg = load_config(_write_main(tmp_path, "camozzi-tbcp"))
     assert cfg.mapping == {
-        "doors": {"pgn": "0xFD1E", "base-address": "0xCC", "unknown-state": "unknown"}
+        "doors": {"pgn": "0xFD1E", "base-address": "0xCC", "unknown-state": "unknown"},
+        "reverse": {"pgn": "0xF005", "source-address": "0x00"},
     }
     assert isinstance(build_decoder(cfg), CamozziTbcpDecoder)
 
